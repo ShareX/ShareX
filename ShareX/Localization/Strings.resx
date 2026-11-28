@@ -2493,6 +2493,9 @@ Do you want to abort the active screen recording?</value>
   <data name="TaskSettingsWindow_AutoShortenURLLength" xml:space="preserve">
     <value>Automatic URL shortening length</value>
   </data>
+  <data name="TaskSettingsWindow_AutoSizeWindow" xml:space="preserve">
+    <value>Size window to fit image</value>
+  </data>
   <data name="TaskSettingsWindow_AutomaticJPEG" xml:space="preserve">
     <value>Automatic JPEG</value>
   </data>
@@ -2571,6 +2574,10 @@ Do you want to abort the active screen recording?</value>
   <data name="TaskSettingsWindow_CloseOCRWindowAfterOpeningServiceLink" xml:space="preserve">
     <value>Close OCR window after opening service link</value>
   </data>
+  <data name="TaskSettingsWindow_CompactImageEditorToolbar" xml:space="preserve">
+    <value>Compact image editor toolbar</value>
+    <comment>Checkbox that makes the image editor toolbar use the smaller, denser layout of ShareX version 21.</comment>
+  </data>
   <data name="TaskSettingsWindow_CompactRegionCaptureToolbar" xml:space="preserve">
     <value>Compact region capture toolbar</value>
     <comment>Checkbox that makes the region capture toolbar use the smaller, denser layout of ShareX version 21.</comment>
@@ -2643,6 +2650,9 @@ Do you want to abort the active screen recording?</value>
   </data>
   <data name="TaskSettingsWindow_Extensions" xml:space="preserve">
     <value>Extensions:</value>
+  </data>
+  <data name="TaskSettingsWindow_FFmpegRecorderOnly" xml:space="preserve">
+    <value>Only used by the FFmpeg recorder. Turn off the built-in screen recorder to change this.</value>
   </data>
   <data name="TaskSettingsWindow_FTPAccount" xml:space="preserve">
     <value>FTP account:</value>
@@ -3058,9 +3068,6 @@ Do you want to abort the active screen recording?</value>
   </data>
   <data name="TaskSettingsWindow_RegionCaptureDisableAnnotation" xml:space="preserve">
     <value>Disable region capture annotations</value>
-  </data>
-  <data name="TaskSettingsWindow_AutoSizeWindow" xml:space="preserve">
-    <value>Size window to fit image</value>
   </data>
   <data name="TaskSettingsWindow_RememberWindowState" xml:space="preserve">
     <value>Remember window state</value>

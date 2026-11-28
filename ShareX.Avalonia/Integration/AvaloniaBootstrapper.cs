@@ -89,8 +89,6 @@ public static class AvaloniaBootstrapper
 {
     private static readonly object SyncRoot = new();
     private static ClassicDesktopStyleApplicationLifetime? _desktopLifetime;
-    private static Application? _earlyApplication;
-    private static ClassicDesktopStyleApplicationLifetime? _earlyDesktopLifetime;
     private static string[]? _args;
     private static int _shutdownStarted;
 
@@ -100,54 +98,44 @@ public static class AvaloniaBootstrapper
         ArgumentNullException.ThrowIfNull(startup);
         ArgumentNullException.ThrowIfNull(shutdown);
 
-        if (_desktopLifetime != null ||
-            (Application.Current != null &&
-             (!ReferenceEquals(Application.Current, _earlyApplication) ||
-              !ReferenceEquals(Application.Current.ApplicationLifetime, _earlyDesktopLifetime))))
+        lock (SyncRoot)
         {
-            throw new InvalidOperationException("Avalonia is already initialized.");
-        }
+            if (_args != null)
+            {
+                throw new InvalidOperationException("Avalonia is already initialized.");
+            }
 
-        if (_earlyApplication != null) Dispatcher.UIThread.VerifyAccess();
-        Interlocked.Exchange(ref _shutdownStarted, 0);
+            // A message box shown before startup (for example when the personal folder can't be created)
+            // already set up Avalonia through EnsureInitialized, so reuse the lifetime it created.
+            ClassicDesktopStyleApplicationLifetime desktop = _desktopLifetime ?? Setup();
 
-        ClassicDesktopStyleApplicationLifetime desktop = _earlyDesktopLifetime ?? new();
-        desktop.Args = args;
-        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        desktop.Startup += (_, _) => Dispatcher.UIThread.Post(async () => await startup());
-        desktop.Exit += (_, _) =>
-        {
-            Interlocked.Exchange(ref _shutdownStarted, 1);
-            shutdown();
-        };
+            Interlocked.Exchange(ref _shutdownStarted, 0);
 
-        if (_earlyApplication != null)
-        {
-            // Startup errors can show a dialog before Program starts the desktop lifetime. Avalonia's lifetime is immutable
-            // after setup, so EnsureInitialized prepares it and we attach the real startup/exit callbacks here.
-            _earlyApplication = null;
-            _earlyDesktopLifetime = null;
+            desktop.Args = args;
+            desktop.Startup += (_, _) => Dispatcher.UIThread.Post(async () => await startup());
+            desktop.Exit += (_, _) =>
+            {
+                Interlocked.Exchange(ref _shutdownStarted, 1);
+                shutdown();
+            };
+
+            _args = args;
         }
-        else
-        {
-            BuildAvaloniaApp().SetupWithLifetime(desktop);
-        }
-        _desktopLifetime = desktop;
-        _args = args;
     }
 
     public static int Run()
     {
-        ClassicDesktopStyleApplicationLifetime desktop = _desktopLifetime ??
+        if (_desktopLifetime == null || _args == null)
+        {
             throw new InvalidOperationException("Avalonia must be initialized before its application lifetime is started.");
-        string[] args = _args ?? [];
+        }
 
-        return desktop.Start(args);
+        return _desktopLifetime.Start(_args);
     }
 
     /// <summary>
-    /// Initializes Avalonia with a prepared explicit desktop lifetime for dialogs whose host owns the message loop.
-    /// The ShareX desktop application should use <see cref="Initialize"/> followed by <see cref="Run"/> instead.
+    /// Sets up Avalonia if it isn't set up yet, so windows can be shown before <see cref="Initialize"/> is called
+    /// or from a host that owns its own message loop.
     /// </summary>
     public static void EnsureInitialized()
     {
@@ -160,13 +148,26 @@ public static class AvaloniaBootstrapper
         {
             if (Application.Current == null)
             {
-                ClassicDesktopStyleApplicationLifetime desktop = new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                BuildAvaloniaApp().SetupWithLifetime(desktop);
-                _earlyApplication = Application.Current;
-                _earlyDesktopLifetime = desktop;
-                ThemeManager.Refresh();
+                Setup();
             }
         }
+    }
+
+    private static ClassicDesktopStyleApplicationLifetime Setup()
+    {
+        if (Application.Current != null)
+        {
+            throw new InvalidOperationException("Avalonia is already initialized.");
+        }
+
+        ClassicDesktopStyleApplicationLifetime desktop = new()
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown
+        };
+
+        BuildAvaloniaApp().SetupWithLifetime(desktop);
+        _desktopLifetime = desktop;
+        return desktop;
     }
 
     public static void Shutdown()

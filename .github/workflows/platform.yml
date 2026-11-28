@@ -13,7 +13,7 @@ env:
   # The ShareX fork of Avalonia (Wayland, the fixes ShareX needs). Directory.Packages.props names the package version; this is
   # the commit of ShareX/Avalonia those packages are built from. Change both together. NuGet.config restores them from
   # ../Avalonia/artifacts/nuget, which the avalonia-packages job below fills, so nothing has to be published anywhere.
-  AVALONIA_FORK_REF: de26e5177dd3727a2b20b45a833370bf502b938c
+  AVALONIA_FORK_REF: 44a2cafd2b033bcecf4446307cb3c409949adfad
 
 jobs:
   # Avalonia's macOS native library has to be built on a Mac, so the fork's packages are made in two steps. Both are cached by

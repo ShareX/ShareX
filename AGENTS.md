@@ -77,7 +77,7 @@ When a question about Avalonia (layout, rendering, input, windowing, DPI, the XA
 
 | Fork | Upstream | Shipped commit | What ShareX gets from it |
 | --- | --- | --- | --- |
-| [ShareX/Avalonia](https://github.com/ShareX/Avalonia) | AvaloniaUI/Avalonia | `eda0808950ad367249cd68015d49dd756f7846a9` (branch `xerahs/12.1.6`, packages `12.1.7-sharex.1`) | Every `Avalonia.*` package ShareX uses: core, controls, ColorPicker, Fluent theme, Inter font, Skia, Win32, X11, Wayland, FreeDesktop, Native (macOS). The Cross-platform workflow builds them from this commit (`AVALONIA_FORK_REF` in `.github/workflows/platform.yml`) |
+| [ShareX/Avalonia](https://github.com/ShareX/Avalonia) | AvaloniaUI/Avalonia | `44a2cafd2b033bcecf4446307cb3c409949adfad` (branch `xerahs/12.2.0`, packages `12.2.1-sharex.1`) | Every `Avalonia.*` package ShareX uses: core, controls, ColorPicker, Fluent theme, Inter font, Skia, Win32, X11, Wayland, FreeDesktop, Native (macOS). The Cross-platform workflow builds them from this commit (`AVALONIA_FORK_REF` in `.github/workflows/platform.yml`) |
 | [ShareX/XamlX](https://github.com/ShareX/XamlX) | kekekeks/XamlX | `d7e37ca` | The XAML compiler that compiles `.axaml` at build time (Avalonia's `external/XamlX` submodule) |
 | [ShareX/Avalonia.DBus](https://github.com/ShareX/Avalonia.DBus) | AvaloniaUI/Avalonia.DBus | `cada3ec` | D-Bus inside `Avalonia.FreeDesktop` on Linux (Avalonia's `external/Avalonia.DBus` submodule) |
 | [ShareX/MicroCom](https://github.com/ShareX/MicroCom) | kekekeks/MicroCom | `76785ef` (0.11.6) | `MicroCom.Runtime`, the COM interop under `Avalonia.Native` and `Avalonia.Win32` |
@@ -89,6 +89,10 @@ When a question about Avalonia (layout, rendering, input, windowing, DPI, the XA
 On McoreD's machine the forks are cloned next to this repository (`../Avalonia`, `../XamlX`, …) with an `upstream` remote.
 
 **Fix Avalonia problems in our own fork, directly.** ShareX builds against its fork of Avalonia, so a bug or a missing feature in Avalonia is ours to fix, not something to work around in ShareX or wait for upstream to fix. Change the fork at once (on the branch the package version comes from), build the packages, move `AVALONIA_FORK_REF` and the package version in `Directory.Packages.props` together, and update the table above in the same change. Keep each fork change small and separate, so it can be rebased onto the next upstream release, and offer a general fix to `AvaloniaUI/Avalonia` as a pull request afterwards. Search upstream's issues first and link the one you find. A workaround inside ShareX is only for what Avalonia cannot reasonably do.
+
+## Versions only go up
+
+`cross-platform` always has the latest versions. A merge or a fix never lowers a package, SDK or application version below what either side had, and `cross-platform` is never left behind `develop`. When `develop` moves to a newer Avalonia, move our fork to that release first (a new `xerahs/<version>` branch with our patches on top, packaged one patch number above it, so `12.2.0` becomes `12.2.1-sharex.1`), then merge. Do not merge by keeping the older fork.
 
 ## Checks before pushing
 

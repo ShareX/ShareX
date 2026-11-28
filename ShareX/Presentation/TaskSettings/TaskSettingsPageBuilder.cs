@@ -28,6 +28,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -644,8 +645,13 @@ internal sealed class TaskSettingsPageBuilder
         Control twoPass = Check(Strings.TaskSettingsWindow_RecordLosslesslyFirstThenApplyEncodingOptions, () => capture.ScreenRecordTwoPassEncoding, value => capture.ScreenRecordTwoPassEncoding = value);
         Control legacyOptions = Button(Strings.TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis, ShowScreenRecordingOptions);
         foreach (Control control in new[] { systemAudio, systemAudioDevice, microphone, microphoneDevice, hardware, bitrate, hdrToneMapping }) BindEnabled(control, native);
-        BindEnabled(twoPass, native, invert: true);
-        BindEnabled(legacyOptions, native, invert: true);
+        // Where ShareX's own recorder is unavailable, FFmpeg records even if the saved setting (from Windows) asks for the native one.
+        FeatureSupport nativeSupport = PlatformServices.Current.NativeScreenRecorder.Support;
+        foreach (Control control in nativeSupport.IsSupported ? new[] { twoPass, legacyOptions } : [])
+        {
+            BindEnabled(control, native, invert: true);
+            BindDisabledTip(control, native, Strings.TaskSettingsWindow_FFmpegRecorderOnly);
+        }
         BoundValue<bool> fixedDuration = new(capture.ScreenRecordFixedDuration, value => capture.ScreenRecordFixedDuration = value);
         NumericUpDown duration = Number(() => (decimal)capture.ScreenRecordDuration, value => capture.ScreenRecordDuration = (float)value, 0, 86400, 0.1m);
         BindEnabled(duration, fixedDuration);
@@ -655,7 +661,6 @@ internal sealed class TaskSettingsPageBuilder
         BindEnabled(startDelay, startDelayEnabled);
 
         // ShareX's own recorder exists on Windows 11 22H2 and later; elsewhere its settings stay saved but disabled, and FFmpeg records.
-        FeatureSupport nativeSupport = PlatformServices.Current.NativeScreenRecorder.Support;
         FeatureSupport recordingSupport = FFmpegOptionsWindowViewModel.CurrentRecordingSupport;
 
         return Page("capture-screen-recorder", Strings.TaskSettingsWindow_ScreenRecorder, AppIcons.Video,
@@ -987,6 +992,7 @@ internal sealed class TaskSettingsPageBuilder
                 Check(Strings.TaskSettingsWindow_AutoExpandCanvas, () => options.AutoExpandCanvas, value => options.AutoExpandCanvas = value),
                 Row(Strings.TaskSettingsWindow_CanvasFillColor, CanvasFillColorPicker(options)),
                 Check(Strings.TaskSettingsWindow_ShowNotifications, () => options.ShowNotifications, value => options.ShowNotifications = value),
+                Check(Strings.TaskSettingsWindow_CompactImageEditorToolbar, () => options.CompactToolbar, value => options.CompactToolbar = value),
                 Button(Strings.TaskSettingsWindow_CustomizeToolbarWithEllipsis, () => _window.ShowImageEditorToolbarEditor(options))));
     }
 
@@ -2116,6 +2122,18 @@ internal sealed class TaskSettingsPageBuilder
     {
         if (PlatformServices.Current.Sounds.Support.IsSupported) setter(value);
     };
+
+
+    // Explains why a control is disabled. The tooltip only exists while the value that disables it is true.
+    private static void BindDisabledTip(Control control, BoundValue<bool> disabledWhen, string tooltip)
+    {
+        ToolTip.SetShowOnDisabled(control, true);
+        control.Bind(ToolTip.TipProperty, new Binding(nameof(BoundValue<bool>.Value))
+        {
+            Source = disabledWhen,
+            Converter = new FuncValueConverter<bool, string?>(value => value ? tooltip : null)
+        });
+    }
 
     private async Task<string?> PickFolderAsync(string title)
     {
