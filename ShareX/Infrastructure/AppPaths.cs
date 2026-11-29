@@ -39,9 +39,9 @@ internal static class AppPaths
     internal const string LogsFolderName = "Logs";
 
     internal static readonly string DefaultPersonalFolder =
-        // From the platform: on Linux GetFolderPath(MyDocuments) is empty when ~/Documents does not exist yet, which would put the
-        // personal folder in the working directory. The XDG service falls back to ~/Documents and the folder is created.
-        Path.Combine(PlatformServices.Current.Paths.GetDocumentsDirectory(), ApplicationInfo.Name);
+        // From the platform: Documents\ShareX on Windows and macOS, $XDG_CONFIG_HOME/ShareX on Linux (or the documents folder
+        // for a Linux user who already has settings there).
+        PlatformServices.Current.Paths.GetDefaultPersonalFolder(ApplicationInfo.Name);
     internal static readonly string PortablePersonalFolder = GetPortablePersonalFolder(FileHelpers.GetAbsolutePath(ApplicationInfo.Name));
 
     /// <summary>
@@ -102,7 +102,7 @@ internal static class AppPaths
                 }
             }
 
-            return Path.Combine(PersonalFolder, "Screenshots");
+            return PlatformServices.Current.Paths.GetDefaultScreenshotsFolder(ApplicationInfo.Name, PersonalFolder);
         }
     }
 

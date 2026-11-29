@@ -45,6 +45,9 @@ public interface IPathService
     /// <summary>The folder ShareX uses for its settings, history and logs when the user has not chosen a custom one.</summary>
     string GetDefaultPersonalFolder(string applicationName);
 
+    /// <summary>Where screenshots go, unless the user chose a folder, for the personal folder in use.</summary>
+    string GetDefaultScreenshotsFolder(string applicationName, string personalFolder) => System.IO.Path.Combine(personalFolder, "Screenshots");
+
     /// <summary>The user's pictures folder, used as the parent of the screenshots folder.</summary>
     string GetPicturesDirectory();
 

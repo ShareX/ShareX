@@ -85,7 +85,7 @@ case "${1:-}" in
     done
     rmdir "$prefix/lib/sharex" 2>/dev/null || true
     command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" 2>/dev/null || true
-    echo "ShareX removed. Settings and screenshots in ~/Documents/ShareX were kept."
+    echo "ShareX removed. Settings (~/.config/ShareX, or ~/Documents/ShareX from earlier builds) and screenshots were kept."
     exit 0
     ;;
   --package)

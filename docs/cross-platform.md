@@ -120,8 +120,10 @@ Pass `-p:Platform=x64` (or `ARM64`); a plain `dotnet build ShareX.sln` uses `Any
 
 ```sh
 Scripts/install-linux.sh              # build a self-contained copy and install it to ~/.local
-Scripts/install-linux.sh --uninstall  # remove it; settings and screenshots in ~/Documents/ShareX stay
+Scripts/install-linux.sh --uninstall  # remove it; settings and screenshots stay
 ```
+
+On Linux, settings, history and logs are in `$XDG_CONFIG_HOME/ShareX` (`~/.config/ShareX`), and screenshots go to `ShareX` in the pictures folder. If `ShareX` in the documents folder already has settings from an earlier build, and the config directory has none, ShareX keeps using it, screenshots included; nothing is moved. It notes that choice in `~/.config/ShareX/earlier-folder`, so a start while the documents folder is unavailable does not switch folders. To switch, close ShareX, move `Screenshots` to `ShareX` in the pictures folder, move everything else to `~/.config/ShareX`, delete `earlier-folder`, and check the paths in the settings and history. macOS uses `~/Documents/ShareX`.
 
 The script installs `~/.local/lib/sharex/app`, the `sharex` command and the `sharex.desktop` entry with "Capture region", "Capture full screen" and "Capture active window" actions. The desktop entry is required: xdg-desktop-portal identifies ShareX by it (application id `sharex`) before it grants global hotkeys.
 

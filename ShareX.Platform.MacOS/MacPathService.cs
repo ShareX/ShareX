@@ -51,7 +51,8 @@ public sealed class MacPathService : IPathService
 
     public string GetCacheDirectory(string applicationName) => Path.Combine(LibraryDirectory, "Caches", applicationName);
 
-    public string GetDefaultPersonalFolder(string applicationName) => GetConfigDirectory(applicationName);
+    // The documents folder, as on Windows: screenshots are saved inside it, so it must be one the user can see.
+    public string GetDefaultPersonalFolder(string applicationName) => Path.Combine(GetDocumentsDirectory(), applicationName);
 
     public string GetPicturesDirectory() => Path.Combine(home, "Pictures");
 

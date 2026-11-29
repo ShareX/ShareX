@@ -11,8 +11,9 @@
 set -euo pipefail
 
 export HOME="$(mktemp -d)"
-mkdir -p "$HOME/Documents/ShareX"
-echo '{ "ShowStartScreen": false }' > "$HOME/Documents/ShareX/ApplicationConfig.json"
+unset XDG_CONFIG_HOME XDG_PICTURES_DIR
+mkdir -p "$HOME/.config/ShareX"
+echo '{ "ShowStartScreen": false }' > "$HOME/.config/ShareX/ApplicationConfig.json"
 
 # The host sits next to ShareX: /usr/bin/sharex and bin/sharex link to it, an extracted AppImage keeps it under usr/lib.
 app="$(dirname "$(readlink -f "$(command -v "$1")")")"
@@ -22,17 +23,17 @@ export BROWSER_HOST="$app/ShareX_NativeMessagingHost"
 
 xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -euo pipefail -c '
   "$@" -silent & pid=$!
-  logs="$HOME/Documents/ShareX/Logs"
+  logs="$HOME/.config/ShareX/Logs"
   for i in $(seq 1 60); do
     grep -qs "Startup time" "$logs"/ShareX-Log-*.txt && break
     sleep 1
   done
   "$@" -PrintScreen
   for i in $(seq 1 30); do
-    compgen -G "$HOME/Documents/ShareX/Screenshots/*/*" >/dev/null && break
+    compgen -G "$HOME/Pictures/ShareX/*/*" >/dev/null && break
     sleep 1
   done
-  screenshots() { { compgen -G "$HOME/Documents/ShareX/Screenshots/*/*" || true; } | wc -l; }
+  screenshots() { { compgen -G "$HOME/Pictures/ShareX/*/*" || true; } | wc -l; }
   before=$(screenshots)
   # A 1x1 PNG, framed as Chrome frames native messages: a 4 byte length in native byte order, then the JSON. The host shows a
   # dialog when it fails, so it gets a time limit.
@@ -46,9 +47,9 @@ xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -euo pipefail -c
   kill -TERM "$pid"
   wait "$pid" || true
   cat "$logs"/ShareX-Log-*.txt
-  compgen -G "$HOME/Documents/ShareX/Screenshots/*/*" >/dev/null || { echo "No screenshot was saved." >&2; exit 1; }
-  file "$HOME"/Documents/ShareX/Screenshots/*/*
+  compgen -G "$HOME/Pictures/ShareX/*/*" >/dev/null || { echo "No screenshot was saved." >&2; exit 1; }
+  file "$HOME"/Pictures/ShareX/*/*
   [ "$(screenshots)" -gt "$before" ] || { echo "The image sent through the browser extension host was not saved." >&2; exit 1; }
-  test -s "$HOME/Documents/ShareX/ApplicationConfig.json"
+  test -s "$HOME/.config/ShareX/ApplicationConfig.json"
   ! grep -q "Unhandled exception" "$logs"/ShareX-Log-*.txt
 ' smoke "$@"

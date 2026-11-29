@@ -98,6 +98,55 @@ public class XdgPathServiceTests
         Assert.Equal("/home/user/.config/ShareX", paths.GetDefaultPersonalFolder("ShareX"));
     }
 
+    private static XdgPathService WithFiles(params string[] files) =>
+        new XdgPathService(_ => null, path => path == "/home/user/.config/user-dirs.dirs" ? "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"" : null,
+            Home, files.Contains, (_, _) => { });
+
+    [UnixTheory]
+    // A new user, even though the config directory already holds secret.key.
+    [InlineData("/home/user/.config/ShareX", "/home/user/.config/ShareX/secret.key")]
+    // Settings from an earlier build stay in the (localised) documents folder.
+    [InlineData("/home/user/Dokumente/ShareX", "/home/user/Dokumente/ShareX/ApplicationConfig.json", "/home/user/.config/ShareX/secret.key")]
+    // So does the file that points to a custom personal folder.
+    [InlineData("/home/user/Dokumente/ShareX", "/home/user/Dokumente/ShareX/PersonalPath.cfg")]
+    // Settings reset by deleting ApplicationConfig.json: the other files still count.
+    [InlineData("/home/user/Dokumente/ShareX", "/home/user/Dokumente/ShareX/History.db")]
+    [InlineData("/home/user/Dokumente/ShareX", "/home/user/Dokumente/ShareX/Backup/ApplicationConfig.json")]
+    // Settings in both: the config directory wins.
+    [InlineData("/home/user/.config/ShareX", "/home/user/.config/ShareX/ApplicationConfig.json", "/home/user/Dokumente/ShareX/ApplicationConfig.json")]
+    public void DefaultPersonalFolder_IsTheConfigDirectoryUnlessEarlierSettingsExist(string expected, params string[] files)
+    {
+        Assert.Equal(expected, WithFiles(files).GetDefaultPersonalFolder("ShareX"));
+    }
+
+    [UnixFact]
+    public void DefaultPersonalFolder_StaysOnTheEarlierFolderWhileItIsUnavailable()
+    {
+        Dictionary<string, string> written = [];
+        HashSet<string> files = ["/home/user/Documents/ShareX/ApplicationConfig.json"];
+        XdgPathService paths = new(_ => null, path => written.GetValueOrDefault(path), Home, files.Contains,
+            (path, content) => written[path] = content);
+
+        Assert.Equal("/home/user/Documents/ShareX", paths.GetDefaultPersonalFolder("ShareX"));
+
+        files.Clear();
+        Assert.Equal("/home/user/Documents/ShareX", paths.GetDefaultPersonalFolder("ShareX"));
+
+        files.Add("/home/user/.config/ShareX/ApplicationConfig.json");
+        Assert.Equal("/home/user/.config/ShareX", paths.GetDefaultPersonalFolder("ShareX"));
+    }
+
+    [UnixFact]
+    public void DefaultScreenshotsFolder_IsNotInsideTheConfigDirectory()
+    {
+        XdgPathService paths = WithFiles();
+
+        Assert.Equal("/home/user/Pictures/ShareX", paths.GetDefaultScreenshotsFolder("ShareX", "/home/user/.config/ShareX"));
+        Assert.Equal("/home/user/Pictures/ShareX", paths.GetDefaultScreenshotsFolder("ShareX", "/home/user/.config/ShareX/"));
+        Assert.Equal("/home/user/Dokumente/ShareX/Screenshots", paths.GetDefaultScreenshotsFolder("ShareX", "/home/user/Dokumente/ShareX"));
+        Assert.Equal("/mnt/portable/Screenshots", paths.GetDefaultScreenshotsFolder("ShareX", "/mnt/portable"));
+    }
+
     [UnixFact]
     public void BaseDirectories_IgnoreRelativeValues()
     {

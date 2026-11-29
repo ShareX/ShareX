@@ -26,6 +26,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace ShareX.Platform.Linux;
 
@@ -34,6 +35,9 @@ public sealed class XdgPathService : IPathService
 {
     private readonly Func<string, string?> getEnvironmentVariable;
     private readonly Func<string, string?> readFile;
+    private readonly Func<string, bool> fileExists;
+    private readonly Action<string, string> writeFile;
+    private const string EarlierFolderNote = "earlier-folder";
     private readonly string home;
 
     public XdgPathService()
@@ -41,8 +45,11 @@ public sealed class XdgPathService : IPathService
     {
     }
 
-    public XdgPathService(Func<string, string?> getEnvironmentVariable, Func<string, string?> readFile, string home)
+    public XdgPathService(Func<string, string?> getEnvironmentVariable, Func<string, string?> readFile, string home,
+        Func<string, bool>? fileExists = null, Action<string, string>? writeFile = null)
     {
+        this.writeFile = writeFile ?? TryWriteFile;
+        this.fileExists = fileExists ?? File.Exists;
         this.getEnvironmentVariable = getEnvironmentVariable;
         this.readFile = readFile;
         this.home = string.IsNullOrEmpty(home) ? getEnvironmentVariable("HOME") ?? "/tmp" : home;
@@ -61,7 +68,66 @@ public sealed class XdgPathService : IPathService
     public string GetCacheDirectory(string applicationName) => Path.Combine(CacheHome, applicationName);
 
     // Settings, history and logs live together in ShareX's personal folder, so the config directory is the natural home.
-    public string GetDefaultPersonalFolder(string applicationName) => GetConfigDirectory(applicationName);
+    // Earlier builds used the documents folder. Someone with settings there stays there: nothing is moved, because settings and
+    // history hold full paths. The config directory can already exist (it holds secret.key and policy.json), so only the files
+    // that show ShareX has been used there decide. The choice of the earlier folder is also noted in the config directory, so a
+    // start while the documents folder is missing (a mount that is not up yet) does not move the user to the config directory
+    // for good.
+    public string GetDefaultPersonalFolder(string applicationName)
+    {
+        string folder = GetConfigDirectory(applicationName);
+        string earlierFolder = Path.Combine(GetDocumentsDirectory(), applicationName);
+
+        if (IsSetUp(folder))
+        {
+            return folder;
+        }
+
+        string note = Path.Combine(folder, EarlierFolderNote);
+
+        if (IsSetUp(earlierFolder))
+        {
+            if (readFile(note)?.Trim() != earlierFolder)
+            {
+                writeFile(note, earlierFolder);
+            }
+
+            return earlierFolder;
+        }
+
+        string? noted = readFile(note)?.Trim();
+
+        return !string.IsNullOrEmpty(noted) && Path.IsPathRooted(noted) ? noted : folder;
+    }
+
+    // Screenshots are the user's own files, so they do not belong in the hidden config directory.
+    public string GetDefaultScreenshotsFolder(string applicationName, string personalFolder) =>
+        string.Equals(Normalize(personalFolder), Normalize(GetConfigDirectory(applicationName)), StringComparison.Ordinal)
+            ? Path.Combine(GetPicturesDirectory(), applicationName)
+            : Path.Combine(personalFolder, "Screenshots");
+
+    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    // Any of these means the user has data here, also after deleting ApplicationConfig.json to reset the settings.
+    private static readonly string[] SetUpFiles =
+    [
+        "ApplicationConfig.json", "ApplicationConfig.json.temp", Path.Combine("Backup", "ApplicationConfig.json"),
+        "UploadersConfig.json", "HotkeysConfig.json", "History.db", "History.json", "PersonalPath.cfg"
+    ];
+
+    private bool IsSetUp(string folder) => SetUpFiles.Any(file => fileExists(Path.Combine(folder, file)));
+
+    private static void TryWriteFile(string path, string content)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     public string GetPicturesDirectory() => GetUserDirectory("XDG_PICTURES_DIR", "Pictures");
 
