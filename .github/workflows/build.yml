@@ -41,7 +41,7 @@ jobs:
     env:
       SOLUTION_FILE_PATH: ShareX.sln
       ASSEMBLY_INFO_PATH: Directory.build.props
-      FFMPEG_VERSION: "9.0"
+      FFMPEG_VERSION: "9.1"
 
     outputs:
       APP_VERSION: ${{ env.APP_VERSION }}
