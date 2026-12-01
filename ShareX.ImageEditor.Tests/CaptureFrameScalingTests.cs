@@ -158,4 +158,26 @@ public sealed class CaptureFrameScalingTests
         RecordingRegionBorder border = new() { BorderScaling = configured };
         Assert.Equal(expected, border.ResolveScaling(), 6);
     }
+
+    [Fact]
+    public void FullscreenAndSingleMonitorRequestsNeverCropLogicalWaylandBounds()
+    {
+        Screenshot screenshot = new();
+
+        ScreenCaptureRequest fullscreen = screenshot.CreateFullscreenRequest();
+        Assert.Equal(ScreenCaptureMode.FullScreen, fullscreen.Mode);
+        Assert.Equal(PlatformRectangle.Empty, fullscreen.Region);
+
+        ScreenCaptureRequest singleMonitor = screenshot.CreateActiveMonitorRequest(1, new System.Drawing.Rectangle(0, 0, 2048, 1280));
+        Assert.Equal(ScreenCaptureMode.FullScreen, singleMonitor.Mode);
+        Assert.Equal(PlatformRectangle.Empty, singleMonitor.Region);
+
+        ScreenCaptureRequest multiMonitorEmpty = screenshot.CreateActiveMonitorRequest(2, System.Drawing.Rectangle.Empty);
+        Assert.Equal(ScreenCaptureMode.FullScreen, multiMonitorEmpty.Mode);
+        Assert.Equal(PlatformRectangle.Empty, multiMonitorEmpty.Region);
+
+        ScreenCaptureRequest multiMonitorRegion = screenshot.CreateActiveMonitorRequest(2, new System.Drawing.Rectangle(2048, 0, 1920, 1080));
+        Assert.Equal(ScreenCaptureMode.Region, multiMonitorRegion.Mode);
+        Assert.Equal(new PlatformRectangle(2048, 0, 1920, 1080), multiMonitorRegion.Region);
+    }
 }

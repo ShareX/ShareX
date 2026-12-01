@@ -70,18 +70,31 @@ namespace ShareX.ScreenCaptureLib
         {
             // Ask the platform for the full desktop directly: on GNOME and KDE Wayland the platform has no screen
             // layout of its own, and passing Avalonia's logical screen bounds as a region would crop scaled displays.
-            return CaptureAsync(CreateRequest() with { Mode = ScreenCaptureMode.FullScreen }, cancellationToken);
+            return CaptureAsync(CreateFullscreenRequest(), cancellationToken);
         }
 
         public Task<SKBitmap?> CaptureActiveMonitorAsync(CancellationToken cancellationToken = default)
         {
-            if (DesktopScreen.AllScreens.Length <= 1)
+            int screenCount = DesktopScreen.AllScreens.Length;
+            Rectangle bounds = screenCount <= 1 ? Rectangle.Empty : CaptureHelpers.GetActiveScreenBounds();
+            ScreenCaptureRequest request = CreateActiveMonitorRequest(screenCount, bounds);
+            return CaptureAsync(request, cancellationToken);
+        }
+
+        internal ScreenCaptureRequest CreateFullscreenRequest() => CreateRequest() with { Mode = ScreenCaptureMode.FullScreen };
+
+        internal ScreenCaptureRequest CreateActiveMonitorRequest(int screenCount, Rectangle activeBounds)
+        {
+            if (screenCount <= 1 || activeBounds.IsEmpty)
             {
-                return CaptureFullscreenAsync(cancellationToken);
+                return CreateFullscreenRequest();
             }
 
-            Rectangle bounds = CaptureHelpers.GetActiveScreenBounds();
-            return bounds.IsEmpty ? CaptureFullscreenAsync(cancellationToken) : CaptureRectangleAsync(bounds, cancellationToken);
+            return CreateRequest() with
+            {
+                Mode = ScreenCaptureMode.Region,
+                Region = new PlatformRectangle(activeBounds.X, activeBounds.Y, activeBounds.Width, activeBounds.Height)
+            };
         }
 
         public Task<SKBitmap?> CaptureWindowAsync(IntPtr handle, CancellationToken cancellationToken = default) =>
