@@ -52,6 +52,7 @@ public sealed class PortalGlobalShortcutsService : IHotkeyService
     private readonly Dictionary<int, PlatformHotkey> hotkeys = new Dictionary<int, PlatformHotkey>();
     private readonly Func<int, string> describe;
     private readonly IShortcutKeyBinder? keyBinder;
+    private readonly bool consumeShiftForSymbols;
     private readonly SemaphoreSlim bindLock = new SemaphoreSlim(1, 1);
     private string? sessionHandle;
     private IDisposable? activatedSubscription;
@@ -60,10 +61,12 @@ public sealed class PortalGlobalShortcutsService : IHotkeyService
 
     /// <param name="describe">Returns the description shown in the desktop's shortcut settings for a hotkey id, for example "Capture region".</param>
     /// <param name="keyBinder">Assigns the keys on desktops whose portal leaves that to the user (Hyprland).</param>
-    internal PortalGlobalShortcutsService(Func<int, string>? describe = null, IShortcutKeyBinder? keyBinder = null)
+    /// <param name="consumeShiftForSymbols">Folds Shift + digit/punctuation into shifted XKB keysyms for KDE's KGlobalAccel.</param>
+    internal PortalGlobalShortcutsService(Func<int, string>? describe = null, IShortcutKeyBinder? keyBinder = null, bool consumeShiftForSymbols = false)
     {
         this.describe = describe ?? (id => $"ShareX hotkey {id}");
         this.keyBinder = keyBinder;
+        this.consumeShiftForSymbols = consumeShiftForSymbols;
         uint? version = null;
 
         try
@@ -102,7 +105,7 @@ public sealed class PortalGlobalShortcutsService : IHotkeyService
             return HotkeyRegistrationStatus.NotSupported;
         }
 
-        if (XKeyMap.ToShortcutTrigger(hotkey) == null)
+        if (XKeyMap.ToShortcutTrigger(hotkey, consumeShiftForSymbols) == null)
         {
             return HotkeyRegistrationStatus.UnsupportedKey;
         }
@@ -182,7 +185,7 @@ public sealed class PortalGlobalShortcutsService : IHotkeyService
             lock (syncRoot)
             {
                 shortcuts = hotkeys.Select(pair => (IdPrefix + pair.Key.ToString(CultureInfo.InvariantCulture), describe(pair.Key),
-                    XKeyMap.ToShortcutTrigger(pair.Value)!)).ToList();
+                    XKeyMap.ToShortcutTrigger(pair.Value, consumeShiftForSymbols)!)).ToList();
             }
 
             DBusConnection bus = await DBusSession.GetConnectionAsync(cancellationToken).ConfigureAwait(false);

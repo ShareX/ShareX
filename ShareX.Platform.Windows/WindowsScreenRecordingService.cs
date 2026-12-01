@@ -54,11 +54,17 @@ public sealed class WindowsScreenRecordingService : IScreenRecordingService
 
     public IReadOnlyList<string> GetSupportedDevices() => [GdiGrab, DdaGrab];
 
+    /// <summary>Audio devices on Windows are enumerated via FFmpeg's DirectShow discovery.</summary>
+    public IReadOnlyList<FFmpegAudioSource> GetAudioSources() => Array.Empty<FFmpegAudioSource>();
+
     public FFmpegVideoInput CreateVideoInput(ScreenRecordingRequest request)
     {
         IReadOnlyList<ScreenInfo> screens = getScreens();
         return Device == DdaGrab ? CreateDdaGrabInput(request, screens) : CreateGdiGrabInput(request, WindowsScreenCaptureService.GetVirtualScreen());
     }
+
+    /// <summary>Windows audio recording uses DirectShow arguments built in ScreenRecordingOptions.</summary>
+    public FFmpegAudioInput? CreateAudioInput(string audioSource, bool syncToWallclockVideo = false) => null;
 
     /// <summary>screen-capture-recorder reads its capture area from the registry rather than from FFmpeg arguments.</summary>
     public void PrepareDevice(string device, ScreenRecordingRequest request)

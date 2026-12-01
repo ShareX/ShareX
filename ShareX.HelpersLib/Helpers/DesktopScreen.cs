@@ -53,6 +53,8 @@ public sealed class DesktopScreen
     public string DisplayName { get; }
     /// <summary>Height at the top of <see cref="Bounds"/> hidden by the display itself (a MacBook's camera housing); 0 elsewhere.</summary>
     public int ObscuredTop { get; }
+    /// <summary>Display scale factor (for example 1.25 at 125% scaling).</summary>
+    public double ScaleFactor { get; }
 
     private DesktopScreen(Avalonia.Platform.Screen screen)
     {
@@ -61,6 +63,7 @@ public sealed class DesktopScreen
         Primary = screen.IsPrimary;
         DeviceName = GetDeviceName(screen);
         DisplayName = screen.DisplayName;
+        ScaleFactor = double.IsFinite(screen.Scaling) && screen.Scaling > 0 ? screen.Scaling : 1;
     }
 
     private DesktopScreen(ScreenInfo screen)
@@ -72,6 +75,7 @@ public sealed class DesktopScreen
         DeviceName = screen.Id;
         ObscuredTop = screen.ObscuredTop;
         DisplayName = screen.Name == screen.Id ? null : screen.Name;
+        ScaleFactor = double.IsFinite(screen.ScaleFactor) && screen.ScaleFactor > 0 ? screen.ScaleFactor : 1;
     }
 
     /// <summary>The platform's name for an Avalonia screen (\\.\DISPLAY2 on Windows, the output such as DP-1 elsewhere), or null.</summary>

@@ -71,6 +71,25 @@ public sealed record FFmpegVideoInput(string Device, string InputArguments, IRea
     /// </summary>
     public IScreenRecordingSource? Source { get; init; }
 
+    /// <summary>
+    /// True when the video input timestamps frames from the live receive wallclock (-use_wallclock_as_timestamps 1),
+    /// so a paired platform audio input should synchronize to input 0 rather than running on an independent clock.
+    /// </summary>
+    public bool UsesWallclockTimestamps { get; init; }
+
+    public override string ToString() => InputArguments;
+}
+
+/// <summary>An audio input source discovered from the platform's audio server (for example PulseAudio or PipeWire on Linux).</summary>
+/// <param name="Value">Identifier stored in settings and passed to <see cref="IScreenRecordingService.CreateAudioInput"/>.</param>
+/// <param name="Title">Label shown in the FFmpeg options audio source list.</param>
+public sealed record FFmpegAudioSource(string Value, string Title);
+
+/// <summary>FFmpeg arguments describing a platform audio input.</summary>
+/// <param name="InputArguments">Arguments placed before and including -i.</param>
+/// <param name="AudioFilters">Audio filters required for the input, for example live A/V resampling. Empty when none are needed.</param>
+public sealed record FFmpegAudioInput(string InputArguments, IReadOnlyList<string> AudioFilters)
+{
     public override string ToString() => InputArguments;
 }
 
@@ -116,7 +135,16 @@ public interface IScreenRecordingService
     /// <summary>FFmpeg input devices usable on this platform, most preferred first.</summary>
     IReadOnlyList<string> GetSupportedDevices();
 
+    /// <summary>Audio sources provided directly by the platform's audio server. Empty where DirectShow or another discovery path supplies them.</summary>
+    IReadOnlyList<FFmpegAudioSource> GetAudioSources() => System.Array.Empty<FFmpegAudioSource>();
+
     FFmpegVideoInput CreateVideoInput(ScreenRecordingRequest request);
+
+    /// <summary>
+    /// Builds FFmpeg arguments for <paramref name="audioSource"/> on this platform, or null to let the caller use DirectShow.
+    /// When <paramref name="syncToWallclockVideo"/> is true, the caller places video at input 0 with live wallclock timestamps.
+    /// </summary>
+    FFmpegAudioInput? CreateAudioInput(string audioSource, bool syncToWallclockVideo = false) => null;
 
     /// <summary>
     /// Configures an FFmpeg input device that reads the capture area from system settings instead of its arguments

@@ -139,7 +139,7 @@ public sealed class LinuxDesktop
         if (DBusSession.IsAvailable)
         {
             IShortcutKeyBinder? binder = Kind == LinuxDesktopKind.Hyprland ? new HyprlandShortcutKeyBinder(runner, DBusSession.ApplicationId) : null;
-            return new PortalGlobalShortcutsService(describeHotkey, binder);
+            return new PortalGlobalShortcutsService(describeHotkey, binder, consumeShiftForSymbols: Kind == LinuxDesktopKind.Kde);
         }
 
         return new UnsupportedHotkeyService("Global hotkeys need an X11 session, sway, or the xdg-desktop-portal GlobalShortcuts interface.");

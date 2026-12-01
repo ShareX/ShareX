@@ -72,6 +72,34 @@ internal static class XKeyMap
         [VirtualKeys.OemQuotes] = (0x0027, "apostrophe")
     };
 
+    // Shifted XKB keysyms for US-layout number and punctuation keys. KDE's xdg-desktop-portal parses
+    // preferred_trigger directly into QKeySequence(modifiers | keysym), so "CTRL+SHIFT+1" becomes Ctrl+Shift+1,
+    // which KGlobalAccel never matches when pressing Shift+1 produces "!" (Ctrl+!).
+    private static readonly Dictionary<int, string> ShiftedSymbols = new Dictionary<int, string>
+    {
+        ['0'] = "parenright",
+        ['1'] = "exclam",
+        ['2'] = "at",
+        ['3'] = "numbersign",
+        ['4'] = "dollar",
+        ['5'] = "percent",
+        ['6'] = "asciicircum",
+        ['7'] = "ampersand",
+        ['8'] = "asterisk",
+        ['9'] = "parenleft",
+        [VirtualKeys.OemSemicolon] = "colon",
+        [VirtualKeys.OemPlus] = "plus",
+        [VirtualKeys.OemComma] = "less",
+        [VirtualKeys.OemMinus] = "underscore",
+        [VirtualKeys.OemPeriod] = "greater",
+        [VirtualKeys.OemQuestion] = "question",
+        [VirtualKeys.OemTilde] = "asciitilde",
+        [VirtualKeys.OemOpenBrackets] = "braceleft",
+        [VirtualKeys.OemPipe] = "bar",
+        [VirtualKeys.OemCloseBrackets] = "braceright",
+        [VirtualKeys.OemQuotes] = "quotedbl"
+    };
+
     public static bool TryGetKeysym(int keyCode, out uint keysym, out string name)
     {
         if (VirtualKeys.IsLetter(keyCode))
@@ -127,19 +155,32 @@ internal static class XKeyMap
         return mask;
     }
 
-    /// <summary>Formats a trigger for the XDG shortcuts specification, for example "CTRL+SHIFT+Print".</summary>
-    public static string? ToShortcutTrigger(PlatformHotkey hotkey)
+    /// <summary>
+    /// Formats a trigger for the XDG shortcuts specification, for example "CTRL+SHIFT+Print".
+    /// When <paramref name="consumeShiftForSymbols"/> is true (KDE), Shift + digit/punctuation keys are folded
+    /// into their shifted XKB keysym name (for example "CTRL+exclam" for Ctrl+Shift+1) so KGlobalAccel matches them.
+    /// </summary>
+    public static string? ToShortcutTrigger(PlatformHotkey hotkey, bool consumeShiftForSymbols = false)
     {
         if (!TryGetKeysym(hotkey.KeyCode, out _, out string name))
         {
             return null;
         }
 
+        HotkeyModifiers modifiers = hotkey.Modifiers;
+        if (consumeShiftForSymbols &&
+            modifiers.HasFlag(HotkeyModifiers.Shift) &&
+            ShiftedSymbols.TryGetValue(hotkey.KeyCode, out string? shiftedName))
+        {
+            modifiers &= ~HotkeyModifiers.Shift;
+            name = shiftedName;
+        }
+
         List<string> parts = new List<string>(5);
-        if (hotkey.Modifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("CTRL");
-        if (hotkey.Modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("ALT");
-        if (hotkey.Modifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("SHIFT");
-        if (hotkey.Modifiers.HasFlag(HotkeyModifiers.Super)) parts.Add("LOGO");
+        if (modifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("CTRL");
+        if (modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("ALT");
+        if (modifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("SHIFT");
+        if (modifiers.HasFlag(HotkeyModifiers.Super)) parts.Add("LOGO");
         parts.Add(name);
         return string.Join("+", parts);
     }

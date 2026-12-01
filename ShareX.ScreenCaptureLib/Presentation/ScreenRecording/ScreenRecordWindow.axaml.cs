@@ -82,6 +82,9 @@ public partial class ScreenRecordWindow : Window, IDisposable
     private double _windowScaling = 1;
     private int _frameLeftPixels;
     private RecordingFrameLayout _frameLayout;
+    private PixelPoint? _pendingPosition;
+    private PixelPoint _positionBeforePendingMove;
+    private PixelPoint? _supersededPendingPosition;
     private int _lastIconStatus = -1;
     private int _restartRequested;
     private bool _configuringGeometry;
@@ -176,11 +179,57 @@ public partial class ScreenRecordWindow : Window, IDisposable
         }
     }
 
+    private PixelPoint EffectivePosition => _pendingPosition ?? Position;
+
     public DrawingRectangle RecordingRegion => new(
-        Position.X + _frameLeftPixels + BorderPixels,
-        Position.Y + _frameLayout.Frame.Y + BorderPixels,
+        EffectivePosition.X + _frameLeftPixels + BorderPixels,
+        EffectivePosition.Y + _frameLayout.Frame.Y + BorderPixels,
         _captureWidth,
         _captureHeight);
+
+    internal static PixelPoint? ReconcilePendingPosition(
+        PixelPoint? pendingPosition,
+        PixelPoint positionBeforeMove,
+        PixelPoint? supersededPendingPosition,
+        PixelPoint reportedPosition)
+    {
+        if (pendingPosition is not PixelPoint pending)
+        {
+            return null;
+        }
+
+        // Ignore stale notifications from before this move or from an earlier superseded move while waiting for the new one.
+        if (reportedPosition != pending &&
+            (reportedPosition == positionBeforeMove || (supersededPendingPosition is PixelPoint superseded && reportedPosition == superseded)))
+        {
+            return pending;
+        }
+
+        // Once the window manager confirms the requested move (or clamps/moves it elsewhere), trust the reported position.
+        return null;
+    }
+
+    private void SetWindowPosition(PixelPoint target)
+    {
+        PixelPoint previous = Position;
+        if (previous == target)
+        {
+            _pendingPosition = null;
+            _supersededPendingPosition = null;
+            return;
+        }
+
+        _supersededPendingPosition = _pendingPosition;
+        _positionBeforePendingMove = previous;
+        _pendingPosition = target;
+        Position = target;
+
+        if (Position == target)
+        {
+            _pendingPosition = null;
+            _supersededPendingPosition = null;
+        }
+    }
 
     public ScreenRecordWindow()
         : this(new DrawingRectangle(0, 0, 640, 360))
@@ -195,7 +244,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
-        Position = _initialPosition;
+        SetWindowPosition(_initialPosition);
         ApplyToolWindowStyle();
 
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -629,7 +678,18 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void OnPositionChanged(object? sender, PixelPointEventArgs e)
     {
-        if (IsDisposed || _configuringGeometry)
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _pendingPosition = ReconcilePendingPosition(_pendingPosition, _positionBeforePendingMove, _supersededPendingPosition, e.Point);
+        if (_pendingPosition == null)
+        {
+            _supersededPendingPosition = null;
+        }
+
+        if (_configuringGeometry)
         {
             return;
         }
@@ -665,14 +725,12 @@ public partial class ScreenRecordWindow : Window, IDisposable
             _windowScaling = _frameLayout.Scaling;
             _frameLeftPixels = _frameLayout.Frame.X;
 
-            if (Position != _frameLayout.Position)
-            {
-                Position = _frameLayout.Position;
-            }
+            SetWindowPosition(_frameLayout.Position);
 
             var frameSize = FrameWindowShape.GetLogicalSize(_frameLayout.Frame.Width, _frameLayout.Frame.Height, _windowScaling);
             Avalonia.Controls.Canvas.SetLeft(RegionBorder, _frameLayout.Frame.X / _windowScaling);
             Avalonia.Controls.Canvas.SetTop(RegionBorder, _frameLayout.Frame.Y / _windowScaling);
+            RegionBorder.BorderScaling = _windowScaling;
             RegionBorder.Width = frameSize.Width;
             RegionBorder.Height = frameSize.Height;
             Avalonia.Controls.Canvas.SetLeft(Toolbar, _frameLayout.Toolbar.X / _windowScaling);
@@ -738,7 +796,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         _dragging = true;
         _dragPointerOrigin = this.PointToScreen(e.GetPosition(this));
-        _dragWindowOrigin = Position;
+        _dragWindowOrigin = EffectivePosition;
         e.Pointer.Capture(TimerDragHandle);
         e.Handled = true;
     }
@@ -763,12 +821,12 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         if (CaptureHelpers.GetScreenBounds().Contains(recordingRegion))
         {
-            Position = candidate;
+            SetWindowPosition(candidate);
         }
         else
         {
             _dragPointerOrigin = pointer;
-            _dragWindowOrigin = Position;
+            _dragWindowOrigin = EffectivePosition;
         }
 
         e.Handled = true;

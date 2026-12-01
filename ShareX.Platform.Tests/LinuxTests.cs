@@ -837,6 +837,19 @@ public class LinuxParsingTests
         Assert.Equal(expected, Linux.Native.XKeyMap.ToShortcutTrigger(new PlatformHotkey(key, modifiers)));
     }
 
+    [Theory]
+    [InlineData(VirtualKeys.D0 + 1, HotkeyModifiers.Control | HotkeyModifiers.Shift, "CTRL+exclam")]
+    [InlineData(VirtualKeys.D0 + 4, HotkeyModifiers.Control | HotkeyModifiers.Shift, "CTRL+dollar")]
+    [InlineData(VirtualKeys.D0, HotkeyModifiers.Shift, "parenright")]
+    [InlineData(VirtualKeys.OemMinus, HotkeyModifiers.Control | HotkeyModifiers.Shift, "CTRL+underscore")]
+    [InlineData(VirtualKeys.A, HotkeyModifiers.Control | HotkeyModifiers.Shift, "CTRL+SHIFT+a")]
+    [InlineData(VirtualKeys.PrintScreen, HotkeyModifiers.Control | HotkeyModifiers.Shift, "CTRL+SHIFT+Print")]
+    [InlineData(VirtualKeys.D0 + 1, HotkeyModifiers.Control, "CTRL+1")]
+    public void XKeyMap_ConsumesShiftForShiftedSymbolsWhenRequestedForKde(int key, HotkeyModifiers modifiers, string expected)
+    {
+        Assert.Equal(expected, Linux.Native.XKeyMap.ToShortcutTrigger(new PlatformHotkey(key, modifiers), consumeShiftForSymbols: true));
+    }
+
     [Fact]
     public void XKeyMap_MapsPrintScreen()
     {
@@ -1198,6 +1211,197 @@ public class PortalRecordingTests
         Assert.Contains("path=57", arguments);
         Assert.Contains("video/x-raw,format=I420,width=1920,height=1080,framerate=30/1", arguments);
         Assert.Equal("fd=1", arguments[^1]);
+    }
+
+    [Fact]
+    public void GStreamerI420LayoutMatchesRowStridePadding()
+    {
+        // 652x700: Y stride 652, UV width 326 aligned to 328 => 652*700 + 2*328*350 = 686,000 bytes (not 684,600 packed).
+        var layout = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.I420Layout.ForGStreamer(new PlatformSize(652, 700));
+
+        Assert.Equal(652, layout.YStride);
+        Assert.Equal(328, layout.UVStride);
+        Assert.Equal(686000, layout.FrameSize);
+
+        // Strip 2-byte UV padding on every row without shifting subsequent rows.
+        byte[] padded = new byte[layout.FrameSize];
+        for (int y = 0; y < 700; y++) padded[y * layout.YStride] = (byte)(y & 0xFF);
+        for (int y = 0; y < 350; y++)
+        {
+            padded[layout.UOffset + y * layout.UVStride] = (byte)((y + 10) & 0xFF);
+            padded[layout.UOffset + y * layout.UVStride + 326] = 0xEE; // padding sentinel
+            padded[layout.VOffset + y * layout.UVStride] = (byte)((y + 20) & 0xFF);
+            padded[layout.VOffset + y * layout.UVStride + 326] = 0xDD; // padding sentinel
+        }
+
+        byte[] packed = new byte[652 * 700 * 3 / 2];
+        ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.CropI420(padded, new PlatformSize(652, 700), new PlatformRectangle(0, 0, 652, 700), packed);
+
+        Assert.Equal((byte)(349 & 0xFF), packed[349 * 652]);
+        Assert.Equal((byte)((349 + 10) & 0xFF), packed[652 * 700 + 349 * 326]);
+        Assert.Equal((byte)((349 + 20) & 0xFF), packed[652 * 700 + 326 * 350 + 349 * 326]);
+    }
+
+    [Fact]
+    public void PhysicalPixelRegionFromXWaylandIsNotScaledTwice()
+    {
+        // KDE 2560x1600 at 125%: portal stream reports logical 2048x1280 while XWayland Screen and Region are already 2560x1600.
+        ShareX.Platform.Linux.DBus.ScreenCastStream kdeMonitor = new(57, new PlatformPoint(0, 0), new PlatformSize(2048, 1280));
+        ScreenInfo xwaylandScreen = new("eDP-1", "Panel", new PlatformRectangle(0, 0, 2560, 1600), new PlatformRectangle(0, 0, 2560, 1600), true, 1.25);
+        ScreenRecordingRequest request = new()
+        {
+            Region = new PlatformRectangle(1018, 478, 420, 508),
+            Screen = xwaylandScreen
+        };
+
+        PlatformRectangle crop = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(request, kdeMonitor, new PlatformSize(2560, 1600));
+
+        Assert.Equal(new PlatformRectangle(1018, 478, 420, 508), crop);
+    }
+
+    [Fact]
+    public void LogicalRegionFromNativeWaylandIsScaledOnce()
+    {
+        ShareX.Platform.Linux.DBus.ScreenCastStream kdeMonitor = new(57, new PlatformPoint(0, 0), new PlatformSize(2048, 1280));
+        ScreenInfo waylandScreen = new("eDP-1", "Panel", new PlatformRectangle(0, 0, 2048, 1280), new PlatformRectangle(0, 0, 2048, 1280), true, 1.25);
+        ScreenRecordingRequest request = new()
+        {
+            Region = new PlatformRectangle(800, 384, 336, 408),
+            Screen = waylandScreen
+        };
+
+        PlatformRectangle crop = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(request, kdeMonitor, new PlatformSize(2560, 1600));
+
+        Assert.Equal(new PlatformRectangle(1000, 480, 420, 510), crop);
+    }
+
+    [Fact]
+    public void OddCropOriginIsPreservedAndBgrxCropPreventsBorderChromaBleed()
+    {
+        ShareX.Platform.Linux.DBus.ScreenCastStream kdeMonitor = new(57, new PlatformPoint(0, 0), new PlatformSize(2048, 1280));
+        ScreenInfo xwaylandScreen = new("eDP-1", "Panel", new PlatformRectangle(0, 0, 2560, 1600), new PlatformRectangle(0, 0, 2560, 1600), true, 1.25);
+        ScreenRecordingRequest request = new()
+        {
+            Region = new PlatformRectangle(1175, 533, 200, 200),
+            Screen = xwaylandScreen
+        };
+
+        Assert.Equal(new PlatformRectangle(1175, 533, 200, 200),
+            ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(request, kdeMonitor, new PlatformSize(2560, 1600)));
+
+        // 4x4 BGRx frame: outer 1px border is pure red (B=0,G=0,R=255), inner 2x2 at odd origin (1,1) is pure white (255,255,255).
+        byte[] bgrx = new byte[4 * 4 * 4];
+        for (int y = 0; y < 4; y++)
+        {
+            for (int x = 0; x < 4; x++)
+            {
+                int i = (y * 4 + x) * 4;
+                bool inside = x is 1 or 2 && y is 1 or 2;
+                bgrx[i] = inside ? (byte)255 : (byte)0;     // B
+                bgrx[i + 1] = inside ? (byte)255 : (byte)0; // G
+                bgrx[i + 2] = 255;                          // R
+                bgrx[i + 3] = 255;
+            }
+        }
+
+        byte[] i420 = new byte[2 * 2 * 3 / 2];
+        ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.CropBgrxToI420(bgrx, new PlatformSize(4, 4), new PlatformRectangle(1, 1, 2, 2), i420);
+
+        // White interior must have Y=255 and neutral chroma U=128, V=128 with zero red border contamination.
+        Assert.Equal(new byte[] { 255, 255, 255, 255, 128, 128 }, i420);
+    }
+
+    [Fact]
+    public void SubRegionPipelineUsesVideoCropInBgrxOrFallsBackToBgrx()
+    {
+        IReadOnlyList<string> withCrop = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.CreatePipelineArguments(
+            57, new PlatformSize(2560, 1600), new PlatformRectangle(1175, 533, 200, 200), 60, useVideoCrop: true);
+        Assert.Contains("videocrop", withCrop);
+        Assert.Contains("left=1175", withCrop);
+        Assert.Contains("right=1185", withCrop);
+        Assert.Contains("top=533", withCrop);
+        Assert.Contains("bottom=867", withCrop);
+        Assert.Contains("video/x-raw,format=I420,width=200,height=200,framerate=60/1", withCrop);
+
+        IReadOnlyList<string> withoutCrop = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.CreatePipelineArguments(
+            57, new PlatformSize(2560, 1600), new PlatformRectangle(1175, 533, 200, 200), 60, useVideoCrop: false);
+        Assert.DoesNotContain("videocrop", withoutCrop);
+        Assert.Contains("video/x-raw,format=BGRx,width=2560,height=1600,framerate=60/1", withoutCrop);
+    }
+
+    [Fact]
+    public void Y4mCopyFlushesHeaderAndEveryCompleteFrameImmediately()
+    {
+        var layout = ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.I420Layout.ForGStreamer(new PlatformSize(4, 4));
+        byte[] twoFrames = new byte[layout.FrameSize * 2];
+        using MemoryStream input = new(twoFrames);
+        using FlushCountingStream output = new();
+
+        int framesWritten = 0;
+        Assert.Throws<EndOfStreamException>(() =>
+            ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.CopyI420Frames(
+                input, output, new PlatformSize(4, 4), new PlatformRectangle(0, 0, 4, 4), 30, () => framesWritten > 2));
+
+        // 1 flush for YUV4MPEG2 header + 1 flush per frame = 3 flushes.
+        Assert.Equal(3, output.FlushCount);
+        Assert.StartsWith("YUV4MPEG2 W4 H4 F30:1", System.Text.Encoding.ASCII.GetString(output.ToArray()));
+    }
+
+    [Fact]
+    public void PortalBackendUsesLiveWallclockTimestamps()
+    {
+        var backend = new ShareX.Platform.Linux.Desktop.PortalRecordingBackend(new RecordingRunner("gst-launch-1.0"), LinuxDistribution.Unknown);
+        FFmpegVideoInput input = backend.CreateVideoInput(new ScreenRecordingRequest { FrameRate = 60 });
+        try
+        {
+            Assert.True(input.UsesWallclockTimestamps);
+            Assert.Contains("-use_wallclock_as_timestamps 1", input.InputArguments);
+            Assert.Contains("-probesize 32", input.InputArguments);
+            Assert.Contains("-analyzeduration 0", input.InputArguments);
+            Assert.Contains("-f yuv4mpegpipe -i", input.InputArguments);
+        }
+        finally
+        {
+            input.Source?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void LinuxRecordingServiceParsesPulseSourcesAndBuildsSyncedAudioArgs()
+    {
+        string pactlOutput =
+            "58\talsa_output.pci.monitor\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n" +
+            "62\talsa_input.pci.mic\tPipeWire\ts24-32le 2ch 48000Hz\tSUSPENDED\n" +
+            "58\talsa_output.pci.monitor\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n";
+        IReadOnlyList<FFmpegAudioSource> parsed = LinuxScreenRecordingService.ParsePulseAudioSources(pactlOutput);
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal("alsa_output.pci.monitor", parsed[0].Value);
+        Assert.Equal("pulse (alsa_output.pci.monitor)", parsed[0].Title);
+        Assert.Equal("alsa_input.pci.mic", parsed[1].Value);
+
+        PlatformInfo kde = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Kde, "KDE", false);
+        LinuxScreenRecordingService service = new(kde, new RecordingRunner("ffmpeg"), () => []);
+
+        FFmpegAudioInput? synced = service.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
+        Assert.NotNull(synced);
+        Assert.Equal("-f pulse -isync 0 -i \"@DEFAULT_MONITOR@\"", synced!.InputArguments);
+        Assert.Equal(["aresample=async=1:first_pts=0"], synced.AudioFilters);
+
+        FFmpegAudioInput? unsynced = service.CreateAudioInput("@DEFAULT_SOURCE@", syncToWallclockVideo: false);
+        Assert.NotNull(unsynced);
+        Assert.Equal("-f pulse -i \"@DEFAULT_SOURCE@\"", unsynced!.InputArguments);
+        Assert.Empty(unsynced.AudioFilters);
+    }
+
+    private sealed class FlushCountingStream : MemoryStream
+    {
+        public int FlushCount { get; private set; }
+
+        public override void Flush()
+        {
+            FlushCount++;
+            base.Flush();
+        }
     }
 }
 

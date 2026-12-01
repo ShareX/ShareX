@@ -89,7 +89,11 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
             CreateNoWindow = true
         };
 
-        foreach (string argument in CreatePipelineArguments(node, frame, request.FrameRate))
+        bool fullFrame = IsFullFrame(frame, crop);
+        bool useVideoCrop = !fullFrame && HasVideoCrop();
+        bool streamIsBgrx = !fullFrame && !useVideoCrop;
+
+        foreach (string argument in CreatePipelineArguments(node, frame, crop, request.FrameRate, useVideoCrop))
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -100,8 +104,30 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
 
         Stream frames = gstreamer.StandardOutput.BaseStream;
         int fps = Math.Max(1, request.FrameRate);
-        copier = new Thread(() => CopyFrames(frames, frame, crop, fps)) { IsBackground = true, Name = "ShareX PipeWire frames" };
+        PlatformSize i420FrameSize = useVideoCrop ? new PlatformSize(crop.Width, crop.Height) : frame;
+        PlatformRectangle i420Crop = useVideoCrop ? new PlatformRectangle(0, 0, crop.Width, crop.Height) : crop;
+        copier = new Thread(() => CopyFrames(frames, frame, crop, fps, streamIsBgrx, i420FrameSize, i420Crop))
+        {
+            IsBackground = true,
+            Name = "ShareX PipeWire frames"
+        };
         copier.Start();
+    }
+
+    private static bool IsFullFrame(PlatformSize frame, PlatformRectangle crop) =>
+        crop.X == 0 && crop.Y == 0 && crop.Width == frame.Width && crop.Height == frame.Height;
+
+    private bool HasVideoCrop()
+    {
+        try
+        {
+            return runner.Exists("gst-inspect-1.0") &&
+                Task.Run(() => runner.RunAsync("gst-inspect-1.0", ["videocrop"], timeout: TimeSpan.FromSeconds(5))).GetAwaiter().GetResult().Success;
+        }
+        catch (Exception e) when (e is TimeoutException or Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Raw I420 at a constant frame rate; pipewiresrc only sends frames when the screen changes.</summary>
@@ -117,8 +143,58 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
     ];
 
     /// <summary>
-    /// The region in stream pixels, rounded to even numbers as I420 requires. Region and stream position are in compositor
-    /// coordinates; on scaled outputs the stream has more pixels than that.
+    /// Crops sub-regions in BGRx before converting to I420 so odd crop origins stay exact and border pixels outside the
+    /// selection never bleed into chroma. Uses GStreamer's videocrop when installed, otherwise outputs BGRx for in-process crop.
+    /// </summary>
+    internal static IReadOnlyList<string> CreatePipelineArguments(uint node, PlatformSize frame, PlatformRectangle crop, int frameRate, bool useVideoCrop)
+    {
+        if (IsFullFrame(frame, crop))
+        {
+            return CreatePipelineArguments(node, frame, frameRate);
+        }
+
+        int fps = Math.Max(1, frameRate);
+
+        if (useVideoCrop)
+        {
+            int right = Math.Max(0, frame.Width - crop.Right);
+            int bottom = Math.Max(0, frame.Height - crop.Bottom);
+            return
+            [
+                "-q",
+                "pipewiresrc", $"path={node.ToString(CultureInfo.InvariantCulture)}", "do-timestamp=true", "keepalive-time=1000", "always-copy=true", "!",
+                "videorate", "!",
+                "videoconvert", "!",
+                string.Create(CultureInfo.InvariantCulture,
+                    $"video/x-raw,format=BGRx,width={frame.Width},height={frame.Height},framerate={fps}/1"), "!",
+                "videocrop",
+                string.Create(CultureInfo.InvariantCulture, $"left={crop.X}"),
+                string.Create(CultureInfo.InvariantCulture, $"right={right}"),
+                string.Create(CultureInfo.InvariantCulture, $"top={crop.Y}"),
+                string.Create(CultureInfo.InvariantCulture, $"bottom={bottom}"), "!",
+                "videoconvert", "!",
+                string.Create(CultureInfo.InvariantCulture,
+                    $"video/x-raw,format=I420,width={crop.Width},height={crop.Height},framerate={fps}/1"), "!",
+                "fdsink", "fd=1"
+            ];
+        }
+
+        return
+        [
+            "-q",
+            "pipewiresrc", $"path={node.ToString(CultureInfo.InvariantCulture)}", "do-timestamp=true", "keepalive-time=1000", "always-copy=true", "!",
+            "videorate", "!",
+            "videoconvert", "!",
+            string.Create(CultureInfo.InvariantCulture,
+                $"video/x-raw,format=BGRx,width={frame.Width},height={frame.Height},framerate={fps}/1"), "!",
+            "fdsink", "fd=1"
+        ];
+    }
+
+    /// <summary>
+    /// The region in stream pixels, keeping exact X/Y origins (cropped in BGRx before chroma subsampling) and even width/height
+    /// as I420 requires. Scales compositor logical regions to stream pixels, while leaving regions already in physical pixels
+    /// (for example XWayland on a fractionally scaled desktop) unscaled so scaling is never applied twice.
     /// </summary>
     internal static PlatformRectangle GetCrop(ScreenRecordingRequest request, ScreenCastStream stream, PlatformSize frame)
     {
@@ -129,15 +205,79 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
             return full;
         }
 
-        double scaleX = frame.Width / (double)size.Width;
-        double scaleY = frame.Height / (double)size.Height;
-        int left = (int)Math.Round((request.Region.X - origin.X) * scaleX) & ~1;
-        int top = (int)Math.Round((request.Region.Y - origin.Y) * scaleY) & ~1;
-        int right = (int)Math.Round((request.Region.Right - origin.X) * scaleX);
-        int bottom = (int)Math.Round((request.Region.Bottom - origin.Y) * scaleY);
-        PlatformRectangle crop = PlatformRectangle.FromLTRB(left, top, right, bottom).Intersect(full);
+        double streamScaleX = frame.Width / (double)size.Width;
+        double streamScaleY = frame.Height / (double)size.Height;
+        bool physicalRegion = IsRegionInPhysicalPixels(request, origin, size, frame, streamScaleX, streamScaleY);
 
-        return crop.IsEmpty ? full : crop with { Width = crop.Width & ~1, Height = crop.Height & ~1 };
+        int left;
+        int top;
+        int right;
+        int bottom;
+
+        if (physicalRegion)
+        {
+            int physicalOriginX = (int)Math.Round(origin.X * streamScaleX);
+            int physicalOriginY = (int)Math.Round(origin.Y * streamScaleY);
+            left = request.Region.X - physicalOriginX;
+            top = request.Region.Y - physicalOriginY;
+            right = request.Region.Right - physicalOriginX;
+            bottom = request.Region.Bottom - physicalOriginY;
+        }
+        else
+        {
+            left = (int)Math.Round((request.Region.X - origin.X) * streamScaleX);
+            top = (int)Math.Round((request.Region.Y - origin.Y) * streamScaleY);
+            right = (int)Math.Round((request.Region.Right - origin.X) * streamScaleX);
+            bottom = (int)Math.Round((request.Region.Bottom - origin.Y) * streamScaleY);
+        }
+
+        PlatformRectangle frameBounds = new PlatformRectangle(0, 0, frame.Width, frame.Height);
+        PlatformRectangle crop = PlatformRectangle.FromLTRB(left, top, right, bottom).Intersect(frameBounds);
+        int width = crop.Width & ~1;
+        int height = crop.Height & ~1;
+
+        return crop.IsEmpty || width < 2 || height < 2 ? full : crop with { Width = width, Height = height };
+    }
+
+    private static bool IsRegionInPhysicalPixels(
+        ScreenRecordingRequest request,
+        PlatformPoint origin,
+        PlatformSize streamSize,
+        PlatformSize frame,
+        double streamScaleX,
+        double streamScaleY)
+    {
+        if (Math.Abs(streamScaleX - 1) < 0.01 && Math.Abs(streamScaleY - 1) < 0.01)
+        {
+            return false;
+        }
+
+        if (request.Screen is ScreenInfo screen)
+        {
+            if (Math.Abs(screen.Bounds.Width - frame.Width) <= 2 && Math.Abs(screen.Bounds.Height - frame.Height) <= 2)
+            {
+                return true;
+            }
+
+            if (Math.Abs(screen.Bounds.Width - streamSize.Width) <= 2 && Math.Abs(screen.Bounds.Height - streamSize.Height) <= 2)
+            {
+                return false;
+            }
+        }
+
+        bool fitsLogical = request.Region.X >= origin.X - 1 &&
+            request.Region.Y >= origin.Y - 1 &&
+            request.Region.Right <= origin.X + streamSize.Width + 1 &&
+            request.Region.Bottom <= origin.Y + streamSize.Height + 1;
+
+        int physicalOriginX = (int)Math.Round(origin.X * streamScaleX);
+        int physicalOriginY = (int)Math.Round(origin.Y * streamScaleY);
+        bool fitsPhysical = request.Region.X >= physicalOriginX - 1 &&
+            request.Region.Y >= physicalOriginY - 1 &&
+            request.Region.Right <= physicalOriginX + frame.Width + 1 &&
+            request.Region.Bottom <= physicalOriginY + frame.Height + 1;
+
+        return !fitsLogical && fitsPhysical;
     }
 
     private PlatformSize? ProbeFrameSize(uint node)
@@ -167,26 +307,53 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
     [GeneratedRegex(@"video/x-raw[^\n]*?width=\(int\)(\d+), height=\(int\)(\d+)")]
     private static partial Regex CapsSizeRegex();
 
-    /// <summary>Reads I420 frames from GStreamer and writes the cropped frames to the pipe as YUV4MPEG until FFmpeg stops reading.</summary>
-    private void CopyFrames(Stream frames, PlatformSize frame, PlatformRectangle crop, int fps)
+    internal readonly record struct I420Layout(int YStride, int UOffset, int VOffset, int UVStride, int FrameSize)
+    {
+        /// <summary>
+        /// GStreamer's default raw I420 plane layout aligns Y and UV row strides to 4 bytes and Y plane height to 2 rows.
+        /// https://gstreamer.freedesktop.org/documentation/additional/design/mediatype-video-raw.html#formats
+        /// </summary>
+        public static I420Layout ForGStreamer(PlatformSize frame)
+        {
+            int yStride = Align4(frame.Width);
+            int yHeight = Align2(frame.Height);
+            int uvStride = Align4((frame.Width + 1) / 2);
+            int uvHeight = (frame.Height + 1) / 2;
+            int uOffset = yStride * yHeight;
+            int vOffset = uOffset + uvStride * uvHeight;
+            int frameSize = vOffset + uvStride * uvHeight;
+            return new I420Layout(yStride, uOffset, vOffset, uvStride, frameSize);
+        }
+
+        public static I420Layout Packed(PlatformSize frame)
+        {
+            int yStride = frame.Width;
+            int uvStride = frame.Width / 2;
+            int uvHeight = frame.Height / 2;
+            int uOffset = yStride * frame.Height;
+            int vOffset = uOffset + uvStride * uvHeight;
+            int frameSize = vOffset + uvStride * uvHeight;
+            return new I420Layout(yStride, uOffset, vOffset, uvStride, frameSize);
+        }
+
+        private static int Align2(int value) => (value + 1) & ~1;
+        private static int Align4(int value) => (value + 3) & ~3;
+    }
+
+    /// <summary>Reads frames from GStreamer and writes tightly packed YUV4MPEG frames to the pipe until FFmpeg stops reading.</summary>
+    private void CopyFrames(Stream frames, PlatformSize frame, PlatformRectangle crop, int fps, bool streamIsBgrx, PlatformSize i420FrameSize, PlatformRectangle i420Crop)
     {
         try
         {
             using FileStream pipe = new FileStream(PipePath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite, 1 << 20);
-            byte[] header = Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture,
-                $"YUV4MPEG2 W{crop.Width} H{crop.Height} F{fps}:1 Ip A1:1 C420jpeg\n"));
-            pipe.Write(header);
 
-            byte[] input = new byte[frame.Width * frame.Height * 3 / 2];
-            byte[] output = new byte[crop.Width * crop.Height * 3 / 2];
-            byte[] marker = "FRAME\n"u8.ToArray();
-
-            while (!disposed)
+            if (streamIsBgrx)
             {
-                frames.ReadExactly(input);
-                CropI420(input, frame, crop, output);
-                pipe.Write(marker);
-                pipe.Write(output);
+                CopyBgrxFrames(frames, pipe, frame, crop, fps, () => disposed);
+            }
+            else
+            {
+                CopyI420Frames(frames, pipe, i420FrameSize, i420Crop, fps, () => disposed);
             }
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or ObjectDisposedException or UnauthorizedAccessException)
@@ -195,28 +362,132 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
         }
     }
 
+    internal static void CopyI420Frames(Stream frames, Stream pipe, PlatformSize frame, PlatformRectangle crop, int fps, Func<bool>? shouldStop = null)
+    {
+        WriteY4mHeader(pipe, crop.Width, crop.Height, fps);
+
+        I420Layout layout = I420Layout.ForGStreamer(frame);
+        byte[] input = new byte[layout.FrameSize];
+        byte[] output = new byte[crop.Width * crop.Height * 3 / 2];
+        byte[] marker = "FRAME\n"u8.ToArray();
+
+        while (shouldStop?.Invoke() != true)
+        {
+            frames.ReadExactly(input);
+            CropI420(input, layout, crop, output);
+            pipe.Write(marker);
+            pipe.Write(output);
+            pipe.Flush();
+        }
+    }
+
+    internal static void CopyBgrxFrames(Stream frames, Stream pipe, PlatformSize frame, PlatformRectangle crop, int fps, Func<bool>? shouldStop = null)
+    {
+        WriteY4mHeader(pipe, crop.Width, crop.Height, fps);
+
+        byte[] input = new byte[frame.Width * frame.Height * 4];
+        byte[] output = new byte[crop.Width * crop.Height * 3 / 2];
+        byte[] marker = "FRAME\n"u8.ToArray();
+
+        while (shouldStop?.Invoke() != true)
+        {
+            frames.ReadExactly(input);
+            CropBgrxToI420(input, frame, crop, output);
+            pipe.Write(marker);
+            pipe.Write(output);
+            pipe.Flush();
+        }
+    }
+
+    private static void WriteY4mHeader(Stream pipe, int width, int height, int fps)
+    {
+        byte[] header = Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture,
+            $"YUV4MPEG2 W{width} H{height} F{fps}:1 Ip A1:1 C420jpeg\n"));
+        pipe.Write(header);
+        pipe.Flush();
+    }
+
     internal static void CropI420(byte[] input, PlatformSize frame, PlatformRectangle crop, byte[] output)
+    {
+        I420Layout gstreamer = I420Layout.ForGStreamer(frame);
+        I420Layout layout = input.Length >= gstreamer.FrameSize ? gstreamer : I420Layout.Packed(frame);
+        CropI420(input, layout, crop, output);
+    }
+
+    internal static void CropI420(byte[] input, I420Layout layout, PlatformRectangle crop, byte[] output)
     {
         int offset = 0;
 
         // Y plane, then the half resolution U and V planes.
         for (int y = 0; y < crop.Height; y++)
         {
-            Buffer.BlockCopy(input, (crop.Y + y) * frame.Width + crop.X, output, offset, crop.Width);
+            Buffer.BlockCopy(input, (crop.Y + y) * layout.YStride + crop.X, output, offset, crop.Width);
             offset += crop.Width;
         }
 
-        int chromaWidth = frame.Width / 2;
-        int chromaHeight = frame.Height / 2;
+        int chromaCropX = crop.X / 2;
+        int chromaCropY = crop.Y / 2;
+        int chromaCropWidth = crop.Width / 2;
+        int chromaCropHeight = crop.Height / 2;
 
-        for (int plane = 0; plane < 2; plane++)
+        for (int y = 0; y < chromaCropHeight; y++)
         {
-            int planeStart = frame.Width * frame.Height + plane * chromaWidth * chromaHeight;
+            Buffer.BlockCopy(input, layout.UOffset + (chromaCropY + y) * layout.UVStride + chromaCropX, output, offset, chromaCropWidth);
+            offset += chromaCropWidth;
+        }
 
-            for (int y = 0; y < crop.Height / 2; y++)
+        for (int y = 0; y < chromaCropHeight; y++)
+        {
+            Buffer.BlockCopy(input, layout.VOffset + (chromaCropY + y) * layout.UVStride + chromaCropX, output, offset, chromaCropWidth);
+            offset += chromaCropWidth;
+        }
+    }
+
+    /// <summary>
+    /// Crops a BGRx frame at exact pixel boundaries (including odd X/Y origins) and converts only the cropped pixels to
+    /// tightly packed BT.601 full-range I420 (matching the Y4M C420jpeg header), preventing pixels outside the selection from
+    /// bleeding into chroma.
+    /// </summary>
+    internal static void CropBgrxToI420(byte[] input, PlatformSize frame, PlatformRectangle crop, byte[] output)
+    {
+        int srcStride = frame.Width * 4;
+        int width = crop.Width;
+        int height = crop.Height;
+        int uOffset = width * height;
+        int vOffset = uOffset + (width / 2) * (height / 2);
+
+        for (int y = 0; y < height; y += 2)
+        {
+            int srcRow0 = (crop.Y + y) * srcStride + crop.X * 4;
+            int srcRow1 = (crop.Y + y + 1) * srcStride + crop.X * 4;
+            int yRow0 = y * width;
+            int yRow1 = (y + 1) * width;
+            int uvRow = (y / 2) * (width / 2);
+
+            for (int x = 0; x < width; x += 2)
             {
-                Buffer.BlockCopy(input, planeStart + (crop.Y / 2 + y) * chromaWidth + crop.X / 2, output, offset, crop.Width / 2);
-                offset += crop.Width / 2;
+                int p00 = srcRow0 + x * 4;
+                int p01 = p00 + 4;
+                int p10 = srcRow1 + x * 4;
+                int p11 = p10 + 4;
+
+                int b00 = input[p00], g00 = input[p00 + 1], r00 = input[p00 + 2];
+                int b01 = input[p01], g01 = input[p01 + 1], r01 = input[p01 + 2];
+                int b10 = input[p10], g10 = input[p10 + 1], r10 = input[p10 + 2];
+                int b11 = input[p11], g11 = input[p11 + 1], r11 = input[p11 + 2];
+
+                output[yRow0 + x] = (byte)Math.Clamp((77 * r00 + 150 * g00 + 29 * b00 + 128) >> 8, 0, 255);
+                output[yRow0 + x + 1] = (byte)Math.Clamp((77 * r01 + 150 * g01 + 29 * b01 + 128) >> 8, 0, 255);
+                output[yRow1 + x] = (byte)Math.Clamp((77 * r10 + 150 * g10 + 29 * b10 + 128) >> 8, 0, 255);
+                output[yRow1 + x + 1] = (byte)Math.Clamp((77 * r11 + 150 * g11 + 29 * b11 + 128) >> 8, 0, 255);
+
+                int avgR = (r00 + r01 + r10 + r11 + 2) >> 2;
+                int avgG = (g00 + g01 + g10 + g11 + 2) >> 2;
+                int avgB = (b00 + b01 + b10 + b11 + 2) >> 2;
+
+                int uvIndex = uvRow + (x >> 1);
+                output[uOffset + uvIndex] = (byte)Math.Clamp(((-43 * avgR - 85 * avgG + 128 * avgB + 128) >> 8) + 128, 0, 255);
+                output[vOffset + uvIndex] = (byte)Math.Clamp(((128 * avgR - 107 * avgG - 21 * avgB + 128) >> 8) + 128, 0, 255);
             }
         }
     }
@@ -298,9 +569,13 @@ internal sealed class PortalRecordingBackend(ICommandRunner runner, LinuxDistrib
     {
         string directory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath();
         string pipe = Path.Combine(directory, $"sharex-recording-{Guid.NewGuid():N}.y4m");
-        return new FFmpegVideoInput(DeviceName, $"-thread_queue_size 1024 -f yuv4mpegpipe -i \"{pipe}\"", Array.Empty<string>())
+        return new FFmpegVideoInput(
+            DeviceName,
+            $"-use_wallclock_as_timestamps 1 -probesize 32 -analyzeduration 0 -f yuv4mpegpipe -i \"{pipe}\"",
+            Array.Empty<string>())
         {
-            Source = new PipeWireRecordingSource(runner, request, pipe)
+            Source = new PipeWireRecordingSource(runner, request, pipe),
+            UsesWallclockTimestamps = true
         };
     }
 }

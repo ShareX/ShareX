@@ -68,16 +68,18 @@ namespace ShareX.ScreenCaptureLib
 
         public Task<SKBitmap?> CaptureFullscreenAsync(CancellationToken cancellationToken = default)
         {
-            Rectangle bounds = CaptureHelpers.GetScreenBounds();
-
-            // GNOME and KDE on Wayland do not reveal the screen layout; let the platform capture every screen.
-            return bounds.IsEmpty
-                ? CaptureAsync(CreateRequest() with { Mode = ScreenCaptureMode.FullScreen }, cancellationToken)
-                : CaptureRectangleAsync(bounds, cancellationToken);
+            // Ask the platform for the full desktop directly: on GNOME and KDE Wayland the platform has no screen
+            // layout of its own, and passing Avalonia's logical screen bounds as a region would crop scaled displays.
+            return CaptureAsync(CreateRequest() with { Mode = ScreenCaptureMode.FullScreen }, cancellationToken);
         }
 
         public Task<SKBitmap?> CaptureActiveMonitorAsync(CancellationToken cancellationToken = default)
         {
+            if (DesktopScreen.AllScreens.Length <= 1)
+            {
+                return CaptureFullscreenAsync(cancellationToken);
+            }
+
             Rectangle bounds = CaptureHelpers.GetActiveScreenBounds();
             return bounds.IsEmpty ? CaptureFullscreenAsync(cancellationToken) : CaptureRectangleAsync(bounds, cancellationToken);
         }

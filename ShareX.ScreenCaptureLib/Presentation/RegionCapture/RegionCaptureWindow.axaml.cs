@@ -137,10 +137,12 @@ public partial class RegionCaptureWindow : Window
     private bool _annotationRightButtonPressed;
     private bool _workspaceOwnsScreenshot;
     private bool _closing;
+    private bool _opened;
     private Exception? _startupException;
     private double _appliedPixelScaling;
     private PlatformOverlayWindowHost? _overlayHost;
     private bool _usesNativeWaylandLayerShell;
+    private bool _isWaylandBackend;
 
     public RegionCaptureWindow()
     {
@@ -194,11 +196,18 @@ public partial class RegionCaptureWindow : Window
             }
         }
 
+        _isWaylandBackend = OperatingSystem.IsLinux() && WaylandProperties.IsWaylandBackend(this);
+
         if (overlay != null)
         {
             _overlayHost = new PlatformOverlayWindowHost(this, overlay, _imageWidth, _imageHeight, CancelCapture);
         }
         else if (_usesNativeWaylandLayerShell)
+        {
+            ScalingChanged += OnWindowScalingChanged;
+            Resized += OnLayerShellResized;
+        }
+        else if (_isWaylandBackend)
         {
             ScalingChanged += OnWindowScalingChanged;
         }
@@ -291,6 +300,7 @@ public partial class RegionCaptureWindow : Window
             _magnifierBitmap?.Dispose();
             _magnifierBitmap = null;
             ScalingChanged -= OnWindowScalingChanged;
+            Resized -= OnLayerShellResized;
             _captureToolbar.LayoutUpdated -= OnCaptureToolbarLayoutUpdated;
             _editorWorkspace.DetachHostAnnotationToolbar(_annotationToolbar);
 
@@ -718,6 +728,7 @@ public partial class RegionCaptureWindow : Window
 
             _regionInputSurface.Focus();
 
+            _opened = true;
             DrawingPoint cursorPosition = CaptureHelpers.GetCursorPosition();
             _lastPointerPoint = ClampPoint(ScreenToImage(cursorPosition));
             UpdateToolbarPosition(cursorPosition);
@@ -2746,9 +2757,35 @@ public partial class RegionCaptureWindow : Window
 
     private void OnWindowScalingChanged(object? sender, EventArgs e)
     {
-        if (!_closing && GetRenderScaling() != _appliedPixelScaling)
+        SyncWaylandPixelTransforms();
+    }
+
+    private void OnLayerShellResized(object? sender, WindowResizedEventArgs e)
+    {
+        SyncWaylandPixelTransforms();
+    }
+
+    private void SyncWaylandPixelTransforms()
+    {
+        if (_closing || _request == null)
+        {
+            return;
+        }
+
+        if (!_usesNativeWaylandLayerShell && _isWaylandBackend)
+        {
+            ApplyPixelSize();
+        }
+
+        if (Math.Abs(GetRenderScaling() - _appliedPixelScaling) > 0.0001)
         {
             UpdatePixelTransforms();
+
+            if (_opened)
+            {
+                UpdateToolbarPosition(ImageToScreen(_lastPointerPoint.X, _lastPointerPoint.Y));
+                UpdateHud(_lastPointerPoint);
+            }
         }
     }
 
@@ -2759,7 +2796,40 @@ public partial class RegionCaptureWindow : Window
             return _overlayHost.RenderScaling;
         }
 
-        return double.IsFinite(RenderScaling) && RenderScaling > 0 ? RenderScaling : 1;
+        double renderScaling = double.IsFinite(RenderScaling) && RenderScaling > 0 ? RenderScaling : 1;
+        if (_usesNativeWaylandLayerShell && _request != null)
+        {
+            return ResolveLayerShellScaling(_imageWidth, _imageHeight, ClientSize, renderScaling);
+        }
+
+        return renderScaling;
+    }
+
+    internal static double ResolveLayerShellScaling(int imageWidth, int imageHeight, Size clientSize, double renderScaling)
+    {
+        double fallback = double.IsFinite(renderScaling) && renderScaling > 0 ? renderScaling : 1;
+        if (imageWidth <= 0 || imageHeight <= 0 || !double.IsFinite(clientSize.Width) || !double.IsFinite(clientSize.Height) ||
+            clientSize.Width <= 0 || clientSize.Height <= 0)
+        {
+            return fallback;
+        }
+
+        double scaleX = imageWidth / clientSize.Width;
+        double scaleY = imageHeight / clientSize.Height;
+        if (!double.IsFinite(scaleX) || !double.IsFinite(scaleY) || scaleX <= 0 || scaleY <= 0)
+        {
+            return fallback;
+        }
+
+        // Keep exact RenderScaling when it already agrees with the configured logical surface size;
+        // otherwise fit the captured pixels to the compositor-configured logical size so fractional
+        // scales (for example 2560x1600 on 2048x1280 at 125%) never clip while scaling settles.
+        if (Math.Abs(scaleX - scaleY) < 0.05)
+        {
+            return Math.Abs(fallback - scaleX) < 0.01 ? fallback : scaleX;
+        }
+
+        return fallback;
     }
 
     private void UpdatePixelTransforms()

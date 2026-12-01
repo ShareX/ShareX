@@ -58,11 +58,17 @@ public sealed class MacScreenRecordingService : IScreenRecordingService
 
     public IReadOnlyList<string> GetSupportedDevices() => ["avfoundation"];
 
+    /// <summary>AVFoundation audio source discovery is not yet implemented.</summary>
+    public IReadOnlyList<FFmpegAudioSource> GetAudioSources() => Array.Empty<FFmpegAudioSource>();
+
     public FFmpegVideoInput CreateVideoInput(ScreenRecordingRequest request)
     {
         IReadOnlyList<ScreenInfo> screens = getScreens();
         return CreateAVFoundationInput(request, screens);
     }
+
+    /// <summary>AVFoundation audio input arguments are not yet implemented.</summary>
+    public FFmpegAudioInput? CreateAudioInput(string audioSource, bool syncToWallclockVideo = false) => null;
 
     internal static FFmpegVideoInput CreateAVFoundationInput(ScreenRecordingRequest request, IReadOnlyList<ScreenInfo> screens)
     {

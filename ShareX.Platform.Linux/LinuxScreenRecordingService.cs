@@ -57,7 +57,115 @@ public sealed class LinuxScreenRecordingService : IScreenRecordingService
 
     public IReadOnlyList<string> GetSupportedDevices() => backend.Support.IsSupported ? [backend.Device] : Array.Empty<string>();
 
+    public IReadOnlyList<FFmpegAudioSource> GetAudioSources()
+    {
+        List<FFmpegAudioSource> sources = new List<FFmpegAudioSource>();
+        bool pulseReachable = false;
+
+        if (runner.Exists("pactl"))
+        {
+            try
+            {
+                CommandResult result = System.Threading.Tasks.Task.Run(() =>
+                    runner.RunAsync("pactl", ["list", "short", "sources"], timeout: TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+
+                if (result.Success)
+                {
+                    pulseReachable = true;
+                    sources.AddRange(ParsePulseAudioSources(result.StandardOutputText));
+                }
+            }
+            catch (Exception e) when (e is TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+            }
+        }
+
+        if (!pulseReachable)
+        {
+            string? pulseServer = Environment.GetEnvironmentVariable("PULSE_SERVER");
+            string? runtimeDir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+            pulseReachable = !string.IsNullOrWhiteSpace(pulseServer) ||
+                (!string.IsNullOrWhiteSpace(runtimeDir) && File.Exists(Path.Combine(runtimeDir, "pulse", "native")));
+        }
+
+        if (!pulseReachable)
+        {
+            return Array.Empty<FFmpegAudioSource>();
+        }
+
+        List<FFmpegAudioSource> ordered =
+        [
+            new FFmpegAudioSource("@DEFAULT_MONITOR@", "System audio (@DEFAULT_MONITOR@)"),
+            new FFmpegAudioSource("@DEFAULT_SOURCE@", "Default microphone (@DEFAULT_SOURCE@)")
+        ];
+
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "@DEFAULT_MONITOR@",
+            "@DEFAULT_SOURCE@"
+        };
+
+        foreach (FFmpegAudioSource source in sources)
+        {
+            if (seen.Add(source.Value))
+            {
+                ordered.Add(source);
+            }
+        }
+
+        return ordered;
+    }
+
+    internal static IReadOnlyList<FFmpegAudioSource> ParsePulseAudioSources(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return Array.Empty<FFmpegAudioSource>();
+        }
+
+        List<FFmpegAudioSource> sources = new List<FFmpegAudioSource>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string rawLine in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] columns = rawLine.Split('\t', StringSplitOptions.RemoveEmptyEntries);
+            if (columns.Length < 2)
+            {
+                continue;
+            }
+
+            string name = columns[1].Trim();
+            if (name.Length == 0 || !seen.Add(name))
+            {
+                continue;
+            }
+
+            sources.Add(new FFmpegAudioSource(name, $"pulse ({name})"));
+        }
+
+        return sources;
+    }
+
     public FFmpegVideoInput CreateVideoInput(ScreenRecordingRequest request) => backend.CreateVideoInput(request);
+
+    public FFmpegAudioInput? CreateAudioInput(string audioSource, bool syncToWallclockVideo = false)
+    {
+        if (string.IsNullOrWhiteSpace(audioSource))
+        {
+            return null;
+        }
+
+        string escaped = audioSource.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+        if (syncToWallclockVideo)
+        {
+            return new FFmpegAudioInput(
+                $"-f pulse -isync 0 -i \"{escaped}\"",
+                ["aresample=async=1:first_pts=0"]);
+        }
+
+        return new FFmpegAudioInput($"-f pulse -i \"{escaped}\"", Array.Empty<string>());
+    }
 
     /// <summary>The region is in layout coordinates, as grim and wf-recorder take it; the video has the monitor's pixels.</summary>
     internal static FFmpegVideoInput CreateWfRecorderInput(ScreenRecordingRequest request, string pipePath, PlatformRectangle desktop)

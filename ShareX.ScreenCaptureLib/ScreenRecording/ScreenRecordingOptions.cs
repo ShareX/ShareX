@@ -105,26 +105,45 @@ namespace ShareX.ScreenCaptureLib
 
                 if (platformDevice != null)
                 {
-                    // x11grab, avfoundation and other screen devices of the platform, built by the platform service.
-                    if (FFmpeg.IsAudioSourceSelected)
-                    {
-                        AppendInputDevice(args, "dshow", true);
-                        args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
-                    }
-
+                    // x11grab, pipewire, avfoundation and other screen devices of the platform, built by the platform service.
                     FFmpegVideoInput input = PlatformServices.Current.ScreenRecording.CreateVideoInput(CreatePlatformRequest(CaptureArea) with
                     {
                         FrameRate = FPS,
                         RequireEvenSize = FFmpeg.IsEvenSizeRequired
                     });
 
-                    args.Append(input.InputArguments).Append(' ');
+                    FFmpegAudioInput audioInput = FFmpeg.IsAudioSourceSelected
+                        ? PlatformServices.Current.ScreenRecording.CreateAudioInput(FFmpeg.AudioSource, syncToWallclockVideo: input.UsesWallclockTimestamps)
+                        : null;
+
+                    if (audioInput != null)
+                    {
+                        // Video is input 0 so platform audio inputs that use -isync 0 lock to the video wallclock.
+                        args.Append(input.InputArguments).Append(' ');
+                        args.Append(audioInput.InputArguments).Append(' ');
+                    }
+                    else
+                    {
+                        if (FFmpeg.IsAudioSourceSelected)
+                        {
+                            AppendInputDevice(args, "dshow", true);
+                            args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
+                        }
+
+                        args.Append(input.InputArguments).Append(' ');
+                    }
+
                     pendingVideoSource?.Dispose();
                     pendingVideoSource = input.Source;
 
                     if (input.VideoFilters.Count > 0)
                     {
                         args.Append($"-vf \"{string.Join(",", input.VideoFilters)}\" ");
+                    }
+
+                    if (audioInput?.AudioFilters.Count > 0)
+                    {
+                        args.Append($"-af \"{string.Join(",", audioInput.AudioFilters)}\" ");
                     }
                 }
                 else if (FFmpeg.IsVideoSourceSelected)
@@ -226,8 +245,24 @@ namespace ShareX.ScreenCaptureLib
                 }
                 else if (FFmpeg.IsAudioSourceSelected)
                 {
-                    AppendInputDevice(args, "dshow", true);
-                    args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
+                    FFmpegAudioInput audioInput = PlatformServices.IsInitialized
+                        ? PlatformServices.Current.ScreenRecording.CreateAudioInput(FFmpeg.AudioSource, syncToWallclockVideo: false)
+                        : null;
+
+                    if (audioInput != null)
+                    {
+                        args.Append(audioInput.InputArguments).Append(' ');
+
+                        if (audioInput.AudioFilters.Count > 0)
+                        {
+                            args.Append($"-af \"{string.Join(",", audioInput.AudioFilters)}\" ");
+                        }
+                    }
+                    else
+                    {
+                        AppendInputDevice(args, "dshow", true);
+                        args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
+                    }
                 }
             }
             else
@@ -376,8 +411,35 @@ namespace ShareX.ScreenCaptureLib
         {
             Region = new PlatformRectangle(area.X, area.Y, area.Width, area.Height),
             FrameRate = FPS,
-            DrawCursor = DrawCursor
+            DrawCursor = DrawCursor,
+            Screen = TryGetScreenInfo(area)
         };
+
+        private static ScreenInfo TryGetScreenInfo(Rectangle area)
+        {
+            try
+            {
+                DesktopScreen screen = area.IsEmpty ? DesktopScreen.PrimaryScreen : DesktopScreen.FromRectangle(area);
+                if (screen == null)
+                {
+                    return null;
+                }
+
+                string id = screen.DeviceName ?? screen.DisplayName ?? string.Empty;
+                string name = screen.DisplayName ?? screen.DeviceName ?? string.Empty;
+                return new ScreenInfo(
+                    id,
+                    name,
+                    new PlatformRectangle(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height),
+                    new PlatformRectangle(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height),
+                    screen.Primary,
+                    screen.ScaleFactor);
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// The platform screen device to record with when <paramref name="videoSource"/> is not one of the Windows devices built

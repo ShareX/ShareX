@@ -433,6 +433,8 @@ public partial class FFmpegOptionsWindow : Window
         string defaultVideoSource = platformDevices.Count > 0 ? platformDevices[0] : FFmpegCaptureDevice.None.Value;
 
         List<FFmpegCaptureDevice> audioSources = [noSource];
+        IReadOnlyList<FFmpegAudioSource> platformAudioSources = PlatformServices.Current.ScreenRecording.GetAudioSources();
+        audioSources.AddRange(platformAudioSources.Select(x => new FFmpegCaptureDevice(x.Value, x.Title)));
 
         if (devices != null)
         {
@@ -470,7 +472,17 @@ public partial class FFmpegOptionsWindow : Window
         FeatureSupport discoverySupport = _availability.GetDeviceActionSupport(RecordingDeviceAction.ListDirectShowDevices);
         if (!discoverySupport.IsSupported)
         {
-            DeviceStatusTextBlock.Text = discoverySupport.Reason;
+            if (platformAudioSources.Count > 0)
+            {
+                int deviceCount = platformAudioSources.Count;
+                DeviceStatusTextBlock.Text = deviceCount == 1
+                    ? string.Format(Localization.Strings.FFmpegOptionsWindow_One_device_found, deviceCount)
+                    : string.Format(Localization.Strings.FFmpegOptionsWindow_Multiple_devices_found, deviceCount);
+            }
+            else
+            {
+                DeviceStatusTextBlock.Text = discoverySupport.Reason;
+            }
         }
         else if (!File.Exists(ffmpegPath))
         {

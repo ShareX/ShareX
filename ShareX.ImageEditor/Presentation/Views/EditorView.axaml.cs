@@ -261,6 +261,11 @@ namespace ShareX.ImageEditor.Presentation.Views
         /// </summary>
         private void UpdateDpiScaleFromTopLevel()
         {
+            if (_isWorkspaceHostMode)
+            {
+                return;
+            }
+
             double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
             if (Math.Abs(scaling - _lastRenderScaling) <= 0.0001)
             {

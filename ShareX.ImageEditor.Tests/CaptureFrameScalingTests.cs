@@ -23,8 +23,10 @@
 
 #endregion License Information (GPL v3)
 
+using Avalonia;
 using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
+using ShareX.ScreenCaptureLib.Presentation.RegionCapture;
 using Xunit;
 
 namespace ShareX.ImageEditor.Tests;
@@ -110,5 +112,50 @@ public sealed class CaptureFrameScalingTests
         var size = FrameWindowShape.GetLogicalSize(42, 32, scaling);
         Assert.Equal(42, size.Width);
         Assert.Equal(32, size.Height);
+    }
+
+    [Theory]
+    [InlineData(2560, 1600, 2048, 1280, 1.0, 1.25)]
+    [InlineData(2560, 1600, 2048, 1280, 1.25, 1.25)]
+    [InlineData(3840, 2160, 2560, 1440, 1.0, 1.5)]
+    [InlineData(2560, 1600, 0, 0, 1.25, 1.25)]
+    public void NativeWaylandLayerShellScalingFitsConfiguredLogicalSurface(
+        int imageWidth, int imageHeight, double clientWidth, double clientHeight, double renderScaling, double expected)
+    {
+        double resolved = RegionCaptureWindow.ResolveLayerShellScaling(
+            imageWidth, imageHeight, new Size(clientWidth, clientHeight), renderScaling);
+        Assert.Equal(expected, resolved, 6);
+    }
+
+    [Fact]
+    public void NarrowSelectionKeepsRequestedPositionUntilWindowManagerConfirmsMove()
+    {
+        // Reproduces the 200x200 narrow-selection timing race: window starts at x=1174, ConfigureGeometry shifts it
+        // left by 35px to x=1139 to fit the wider toolbar (frameLeft=35). Recording must read x=1175, not 1210.
+        PixelPoint beforeMove = new(1174, 531);
+        PixelPoint requested = new(1139, 531);
+        PixelPoint superseded = new(0, 0);
+
+        // Stale event at old position keeps pending requested position active.
+        Assert.Equal(requested, ScreenRecordWindow.ReconcilePendingPosition(requested, beforeMove, superseded, beforeMove));
+        // Stale event from earlier superseded move also keeps pending requested position active.
+        Assert.Equal(requested, ScreenRecordWindow.ReconcilePendingPosition(requested, beforeMove, superseded, superseded));
+        // Matching event clears pending position and returns to reported Position.
+        Assert.Null(ScreenRecordWindow.ReconcilePendingPosition(requested, beforeMove, superseded, requested));
+        // A WM-clamped or user-dragged distinct position also clears pending position.
+        Assert.Null(ScreenRecordWindow.ReconcilePendingPosition(requested, beforeMove, superseded, new PixelPoint(1142, 531)));
+    }
+
+    [Theory]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.25, 1.25)]
+    [InlineData(1.5, 1.5)]
+    [InlineData(2.0, 2.0)]
+    [InlineData(0.0, 1.0)]
+    [InlineData(-1.0, 1.0)]
+    public void RecordingRegionBorderResolvesValidPhysicalStrokeScale(double configured, double expected)
+    {
+        RecordingRegionBorder border = new() { BorderScaling = configured };
+        Assert.Equal(expected, border.ResolveScaling(), 6);
     }
 }
