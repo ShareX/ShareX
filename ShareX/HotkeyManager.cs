@@ -102,7 +102,7 @@ namespace ShareX
             {
                 UnregisterHotkey(hotkeySetting, false);
 
-                if (hotkeySetting.HotkeyInfo.Status != HotkeyStatus.Registered && hotkeySetting.HotkeyInfo.IsValidHotkey)
+                if (hotkeySetting.HotkeyInfo.Status != HotkeyStatus.Registered && hotkeySetting.HotkeyInfo.IsValidHotkey && hotkeySetting.TaskSettings.Job != HotkeyType.None)
                 {
                     registrar.RegisterHotkey(hotkeySetting.HotkeyInfo);
 

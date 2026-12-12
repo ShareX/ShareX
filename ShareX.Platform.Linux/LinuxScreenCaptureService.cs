@@ -82,8 +82,12 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
     /// Window capture works wherever ShareX can list windows (X11, Hyprland, sway) and capture a region: it captures the window's
     /// rectangle as it is on screen. Through the portal that is the window's part of a whole-desktop screenshot. Transparency, client area only and the other Windows extras are not available.
     /// </summary>
+    private bool CanCaptureActiveWindow => info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Kde &&
+        !info.IsSandboxed && ActiveBackend != Backend.None;
+
     public ScreenCaptureFeatures Features =>
-        windows != null && windows.Support.IsSupported && ActiveBackend != Backend.None ? ScreenCaptureFeatures.Window : ScreenCaptureFeatures.None;
+        (windows != null && windows.Support.IsSupported && ActiveBackend != Backend.None ? ScreenCaptureFeatures.Window : ScreenCaptureFeatures.None) |
+        (CanCaptureActiveWindow ? ScreenCaptureFeatures.ActiveWindow : ScreenCaptureFeatures.None);
 
     public FeatureSupport GetFeatureSupport(ScreenCaptureFeatures feature)
     {
@@ -138,6 +142,17 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
         if (backend == null)
         {
             throw new PlatformNotSupportedException(Support.Reason);
+        }
+
+        if (request.Mode == ScreenCaptureMode.ActiveWindow)
+        {
+            if (!CanCaptureActiveWindow)
+            {
+                throw new PlatformNotSupportedException(GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).Reason);
+            }
+
+            Imaging.PixelBuffer pixels = await DBus.KWinScreenShot.CaptureActiveWindowAsync(request, cancellationToken).ConfigureAwait(false);
+            return new ScreenCaptureResult(pixels, new PlatformRectangle(0, 0, pixels.Width, pixels.Height), "KWin ScreenShot2 active window");
         }
 
         if (request.Mode == ScreenCaptureMode.Window)

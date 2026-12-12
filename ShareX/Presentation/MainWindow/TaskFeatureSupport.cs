@@ -53,6 +53,8 @@ internal static class TaskFeatureSupport
 
         HotkeyType.ScreenColorPicker => ScreenColorPickerAvailability.Support,
 
+        HotkeyType.ActiveWindow when PlatformServices.Current.ScreenCapture.GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).IsSupported =>
+            PlatformServices.Current.ScreenCapture.Support,
         HotkeyType.ActiveWindow or HotkeyType.CustomWindow => Require(
             PlatformServices.Current.ScreenCapture.Support, PlatformServices.Current.Windows.Support),
 

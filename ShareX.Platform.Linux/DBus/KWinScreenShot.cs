@@ -77,7 +77,30 @@ internal static class KWinScreenShot
         }
     }
 
-    internal static async Task<PixelBuffer> CaptureWorkspaceAsync(DBusConnection bus, bool includeCursor, CancellationToken cancellationToken)
+    internal static Task<PixelBuffer> CaptureWorkspaceAsync(DBusConnection bus, bool includeCursor, CancellationToken cancellationToken) =>
+        CaptureAsync(bus, "CaptureWorkspace", new Dictionary<string, VariantValue>
+        {
+            ["include-cursor"] = includeCursor,
+            ["native-resolution"] = true
+        }, preserveAlpha: false, cancellationToken);
+
+    public static async Task<PixelBuffer> CaptureActiveWindowAsync(ScreenCaptureRequest request, CancellationToken cancellationToken)
+    {
+        DBusConnection bus = await DBusSession.GetConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await CaptureActiveWindowAsync(bus, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static Task<PixelBuffer> CaptureActiveWindowAsync(DBusConnection bus, ScreenCaptureRequest request, CancellationToken cancellationToken) =>
+        CaptureAsync(bus, "CaptureActiveWindow", new Dictionary<string, VariantValue>
+        {
+            ["include-cursor"] = request.IncludeCursor,
+            ["native-resolution"] = true,
+            ["include-decoration"] = !request.Window.ClientAreaOnly,
+            ["include-shadow"] = request.Window.Transparent && request.Window.IncludeShadow
+        }, preserveAlpha: request.Window.Transparent, cancellationToken);
+
+    private static async Task<PixelBuffer> CaptureAsync(DBusConnection bus, string method, Dictionary<string, VariantValue> options,
+        bool preserveAlpha, CancellationToken cancellationToken)
     {
         string directory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath();
         string path = Path.Combine(directory, "sharex-kwin-" + Guid.NewGuid().ToString("N") + ".raw");
@@ -96,14 +119,10 @@ internal static class KWinScreenShot
                     UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
                 }).SafeFileHandle)
             {
-                MessageBuffer call = DBusSession.CreateMethodCall(bus, BusName, ObjectPath, BusName, "CaptureWorkspace", "a{sv}h",
+                MessageBuffer call = DBusSession.CreateMethodCall(bus, BusName, ObjectPath, BusName, method, "a{sv}h",
                     (ref MessageWriter writer) =>
                     {
-                        writer.WriteDictionary(new Dictionary<string, VariantValue>
-                        {
-                            ["include-cursor"] = includeCursor,
-                            ["native-resolution"] = true
-                        });
+                        writer.WriteDictionary(options);
                         writer.WriteHandle(target);
                     });
 
@@ -114,7 +133,7 @@ internal static class KWinScreenShot
 
             long length = (long)image.Stride * image.Height;
             byte[] data = await ReadWhenWrittenAsync(path, length, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-            return DecodeRaw(data, image);
+            return DecodeRaw(data, image, preserveAlpha);
         }
         finally
         {
@@ -150,7 +169,7 @@ internal static class KWinScreenShot
     private const uint FormatRgb32 = 4, FormatArgb32 = 5, FormatArgb32Premultiplied = 6;
     private const uint FormatRgbx8888 = 16, FormatRgba8888 = 17, FormatRgba8888Premultiplied = 18;
 
-    internal static PixelBuffer DecodeRaw(byte[] data, KWinImage image)
+    internal static PixelBuffer DecodeRaw(byte[] data, KWinImage image, bool preserveAlpha = false)
     {
         bool bgra = image.Format is FormatRgb32 or FormatArgb32 or FormatArgb32Premultiplied;
         bool rgba = image.Format is FormatRgbx8888 or FormatRgba8888 or FormatRgba8888Premultiplied;
@@ -179,8 +198,24 @@ internal static class KWinScreenShot
             }
         }
 
-        // A screenshot of the desktop is opaque; this also undoes premultiplication, which only differs where alpha is below 255.
-        buffer.MakeOpaque();
+        if (preserveAlpha && image.Format is FormatArgb32Premultiplied or FormatRgba8888Premultiplied)
+        {
+            // PixelBuffer uses straight alpha; KWin returns premultiplied pixels for rounded corners and shadows.
+            for (int i = 0; i < buffer.Pixels.Length; i += 4)
+            {
+                int alpha = buffer.Pixels[i + 3];
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    buffer.Pixels[i + channel] = alpha == 0 ? (byte)0 :
+                        (byte)Math.Min(255, (buffer.Pixels[i + channel] * 255 + alpha / 2) / alpha);
+                }
+            }
+        }
+        else if (!preserveAlpha || image.Format is FormatRgb32 or FormatRgbx8888)
+        {
+            // Desktop screenshots keep their existing opaque representation.
+            buffer.MakeOpaque();
+        }
         return buffer;
     }
 }

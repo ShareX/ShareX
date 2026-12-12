@@ -107,6 +107,11 @@ public sealed unsafe class WindowsScreenCaptureService : IScreenCaptureService
 
     public Task<ScreenCaptureResult> CaptureAsync(ScreenCaptureRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.Mode == ScreenCaptureMode.ActiveWindow)
+        {
+            throw new NotSupportedException("Capture the active window by its window handle on this platform.");
+        }
+
         if (request.Mode == ScreenCaptureMode.Window)
         {
             return Task.FromResult(CaptureWindow(request));

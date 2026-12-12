@@ -298,7 +298,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
         ScalingChanged += OnScalingChanged;
         Closed += OnClosed;
 
-        ConfigureGeometry(1);
+        ConfigureGeometry(GetScreenScaling(_initialPosition));
         UpdateTimer();
         ChangeState(ScreenRecordState.Waiting);
     }

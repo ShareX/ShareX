@@ -128,7 +128,7 @@ internal sealed class MainMenuBuilder
     private IReadOnlyList<MainMenuEntry> BuildCaptureMenu()
     {
         bool autoHide = !_trayMenu;
-        FeatureSupport windowSupport = TaskFeatureSupport.Get(HotkeyType.ActiveWindow);
+        FeatureSupport windowSupport = TaskFeatureSupport.Get(HotkeyType.CustomWindow);
         FeatureSupport captureSupport = PlatformServices.Current.ScreenCapture.Support;
         FeatureSupport recordingSupport = TaskFeatureSupport.Get(HotkeyType.ScreenRecorder);
         return new List<MainMenuEntry>

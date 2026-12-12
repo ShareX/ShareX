@@ -52,6 +52,20 @@ public sealed class OverlayWindowTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+    [Fact]
+    public async Task LiveX11_LargeRecordingFrameKeepsItsSelectedRegion()
+    {
+        // This opens only a synthetic frame, never a recorder or screenshot. Opt in on a scaled X11/XWayland desktop.
+        if (!OperatingSystem.IsLinux() || !HasUiSession() ||
+            Environment.GetEnvironmentVariable("SHAREX_RECORDING_FRAME_TEST") != "1" ||
+            Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND") != "1")
+        {
+            return;
+        }
+
+        await RunOverlayFixtureProcessAsync("recording-large");
+    }
+
     [Theory]
     [InlineData(1u, 0xff1bu, Key.Escape, PhysicalKey.Escape)]
     [InlineData(28u, 0xff0du, Key.Return, PhysicalKey.Enter)]
@@ -74,6 +88,8 @@ public sealed class OverlayWindowTests
     [InlineData("cursor-loader")]
     [InlineData("region-drag")]
     [InlineData("region-escape")]
+    [InlineData("region-keyboard-100")]
+    [InlineData("region-keyboard-125")]
     [InlineData("transparent-drag")]
     public async Task AvaloniaOverlayScenarios_RunCleanlyInIsolatedUiProcess(string mode)
     {
@@ -162,6 +178,10 @@ public sealed class OverlayWindowTests
         try
         {
             string mode = args.Single();
+            if (mode == "recording-large" && OperatingSystem.IsLinux())
+            {
+                PlatformServices.Initialize(new ShareX.Platform.Linux.LinuxPlatformServices());
+            }
             AvaloniaBootstrapper.EnsureInitialized();
             DesktopServices.Run(async () =>
             {
@@ -169,11 +189,20 @@ public sealed class OverlayWindowTests
                 {
                     switch (mode)
                     {
+                        case "recording-large":
+                            await VerifyLargeRecordingFrameAsync();
+                            break;
                         case "cursor-loader":
                             VerifyCursorAssetLoader();
                             break;
                         case "region-drag":
                             await VerifyRegionCaptureDragAcrossTopBarAsync();
+                            break;
+                        case "region-keyboard-100":
+                            await VerifyRegionCaptureKeyboardAsync(1.0);
+                            break;
+                        case "region-keyboard-125":
+                            await VerifyRegionCaptureKeyboardAsync(1.25);
                             break;
                         case "region-escape":
                             await VerifyRegionCaptureEscapeCancelsAsync();
@@ -206,6 +235,39 @@ public sealed class OverlayWindowTests
         {
             Console.Error.WriteLine(ex);
             return 1;
+        }
+    }
+
+    private static async Task VerifyLargeRecordingFrameAsync()
+    {
+        Window screenProbe = new();
+        var screen = screenProbe.Screens.Primary ?? throw new InvalidOperationException("No primary screen.");
+        Assert.True(screen.Scaling > 1, "Run this regression on a fractionally scaled desktop.");
+        PixelRect area = screen.WorkingArea;
+        DrawingRectangle selected = new(area.X + area.Width / 12, area.Y + area.Height / 7,
+            area.Width * 82 / 100, area.Height * 76 / 100);
+
+        using ScreenRecordWindow window = new(selected) { ActivateWindow = false, ShowRecordingButtonLabels = false };
+        try
+        {
+            window.Show();
+            await Task.Delay(500);
+            Assert.Equal(selected, window.RecordingRegion);
+            RecordingRegionBorder border = window.FindControl<RecordingRegionBorder>("RegionBorder")!;
+            Assert.Equal(new PixelPoint(selected.X - 1, selected.Y - 1), border.PointToScreen(default));
+            Assert.InRange(Math.Abs(border.Bounds.Width * window.RenderScaling - selected.Width - 2), 0, 1);
+            Assert.InRange(Math.Abs(border.Bounds.Height * window.RenderScaling - selected.Height - 2), 0, 1);
+
+            window.ChangeState(ScreenRecordState.AfterStart);
+            window.ChangeState(ScreenRecordState.AfterRecordingStart);
+            await Task.Delay(500);
+            Assert.Equal(selected, window.RecordingRegion);
+            Assert.Equal(new PixelPoint(selected.X - 1, selected.Y - 1), border.PointToScreen(default));
+        }
+        finally
+        {
+            window.Close();
+            screenProbe.Close();
         }
     }
 
@@ -305,6 +367,58 @@ public sealed class OverlayWindowTests
         }
 
         Assert.True(fakeOverlay.Disposed);
+    }
+
+    private static async Task VerifyRegionCaptureKeyboardAsync(double scaling)
+    {
+        Assert.False(PlatformServices.IsInitialized, "Fixture must not warp the desktop pointer.");
+        FakePlatformOverlayWindow overlay = new(
+            new PlatformRectangle(0, 0, (int)(800 / scaling), (int)(600 / scaling)), scaling, false,
+            [new OverlayOutputInfo("fixture", new PlatformRectangle(0, 0, 800, 600), scaling, true)]);
+        SKBitmap screenshot = new(800, 600, SKColorType.Bgra8888, SKAlphaType.Premul);
+        screenshot.Erase(SKColors.DarkBlue);
+        screenshot.SetPixel(101, 110, SKColors.Yellow);
+        RegionCaptureWindow window = new(new AvaloniaRegionCaptureRequest
+        {
+            Screenshot = screenshot,
+            ScreenshotIsOpaque = true,
+            ScreenBounds = new DrawingRectangle(0, 0, 800, 600),
+            EnableAnnotations = false,
+            RegionCaptureOptions = new RegionCaptureOptions
+            {
+                QuickCapture = true, DetectWindows = false, ShowInfo = false, ShowMagnifier = false
+            },
+            ImageEditorOptions = new ImageEditorOptions()
+        }, allowPlatformOverlay: true, customOverlay: overlay);
+        Task<AvaloniaRegionCaptureResult?> capture = window.CaptureAsync();
+        await Task.Delay(Math.Max(0, RegionCaptureOptions.InputDelay) + 50);
+        await PumpUiAsync(DispatcherPriority.Loaded);
+        void Move(OverlayPointerEventKind kind, int x, int y, OverlayInputModifiers modifiers) =>
+            overlay.EmitPointer(new OverlayPointerEvent(kind, x / scaling, y / scaling, 10, modifiers));
+        async Task Arrow(uint scan, uint symbol, OverlayInputModifiers modifiers = OverlayInputModifiers.None)
+        {
+            overlay.EmitKey(new OverlayKeyEvent(true, scan, symbol, null, 20, modifiers));
+            overlay.EmitKey(new OverlayKeyEvent(false, scan, symbol, null, 21, modifiers));
+            await PumpUiAsync(DispatcherPriority.Render);
+        }
+        Move(OverlayPointerEventKind.Move, 100, 100, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Render);
+        await Arrow(106, 0xff53); // Right: one screenshot pixel, including at 125%.
+        await Arrow(108, 0xff54, OverlayInputModifiers.Shift); // Shift+Down: ten pixels.
+        Move(OverlayPointerEventKind.LeftDown, 100, 100, OverlayInputModifiers.LeftMouseButton);
+        Move(OverlayPointerEventKind.Move, 200, 200, OverlayInputModifiers.LeftMouseButton);
+        await PumpUiAsync(DispatcherPriority.Render);
+        await Arrow(106, 0xff53);
+        await Arrow(103, 0xff52);
+        // Release at the unchanged physical pointer: retain keyboard adjustment at both endpoints.
+        Move(OverlayPointerEventKind.LeftUp, 200, 200, OverlayInputModifiers.None);
+        AvaloniaRegionCaptureResult result = Assert.IsType<AvaloniaRegionCaptureResult>(await capture.WaitAsync(Timeout));
+        using (result.Image)
+        {
+            Assert.Equal(new DrawingRectangle(101, 110, 102, 100), result.ScreenRectangle);
+            Assert.Equal(SKColors.Yellow, result.Image.GetPixel(0, 0));
+        }
+        Assert.True(overlay.Disposed);
     }
 
     private static async Task VerifyRegionCaptureEscapeCancelsAsync()

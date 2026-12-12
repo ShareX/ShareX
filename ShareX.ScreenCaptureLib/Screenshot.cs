@@ -101,14 +101,14 @@ namespace ShareX.ScreenCaptureLib
             CaptureWindowAsync(handle, transparent: false, cancellationToken);
 
         public Task<SKBitmap?> CaptureActiveWindowAsync(CancellationToken cancellationToken = default) =>
-            CaptureWindowAsync(GetActiveWindowHandle(), transparent: false, cancellationToken);
+            CaptureActiveWindowAsync(transparent: false, cancellationToken);
 
         /// <summary>The window with its transparent corners and, with <see cref="CaptureShadow"/>, its shadow, where the platform supports it.</summary>
         public Task<SKBitmap?> CaptureWindowTransparentAsync(IntPtr handle, CancellationToken cancellationToken = default) =>
             CaptureWindowAsync(handle, transparent: true, cancellationToken);
 
         public Task<SKBitmap?> CaptureActiveWindowTransparentAsync(CancellationToken cancellationToken = default) =>
-            CaptureWindowAsync(GetActiveWindowHandle(), transparent: true, cancellationToken);
+            CaptureActiveWindowAsync(transparent: true, cancellationToken);
 
         // Synchronous forms for callers that cannot await. Windows captures complete synchronously; elsewhere these block the caller
         // while the platform captures, which may launch a helper program, so prefer the async methods.
@@ -151,6 +151,29 @@ namespace ShareX.ScreenCaptureLib
 
         public SKBitmap? CaptureActiveWindowTransparent() => CaptureActiveWindowTransparentAsync().GetAwaiter().GetResult();
 
+        private Task<SKBitmap?> CaptureActiveWindowAsync(bool transparent, CancellationToken cancellationToken)
+        {
+            if (Service.GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).IsSupported)
+            {
+                return CaptureAsync(CreateRequest() with
+                {
+                    Mode = ScreenCaptureMode.ActiveWindow,
+                    Window = CreateWindowOptions(transparent)
+                }, cancellationToken);
+            }
+
+            return CaptureWindowAsync(GetActiveWindowHandle(), transparent, cancellationToken);
+        }
+
+        private WindowCaptureOptions CreateWindowOptions(bool transparent) => new WindowCaptureOptions
+        {
+            ClientAreaOnly = CaptureClientArea && !transparent,
+            Transparent = transparent,
+            IncludeShadow = CaptureShadow,
+            ShadowOffset = ShadowOffset,
+            HideTaskbar = AutoHideTaskbar
+        };
+
         private Task<SKBitmap?> CaptureWindowAsync(IntPtr handle, bool transparent, CancellationToken cancellationToken)
         {
             if (handle == IntPtr.Zero)
@@ -162,14 +185,7 @@ namespace ShareX.ScreenCaptureLib
             {
                 Mode = ScreenCaptureMode.Window,
                 WindowHandle = handle.ToInt64(),
-                Window = new WindowCaptureOptions
-                {
-                    ClientAreaOnly = CaptureClientArea && !transparent,
-                    Transparent = transparent,
-                    IncludeShadow = CaptureShadow,
-                    ShadowOffset = ShadowOffset,
-                    HideTaskbar = AutoHideTaskbar
-                }
+                Window = CreateWindowOptions(transparent)
             }, cancellationToken);
         }
 
@@ -203,7 +219,7 @@ namespace ShareX.ScreenCaptureLib
 
             SKBitmap? bitmap = PlatformImageConverter.ToSKBitmap(result);
 
-            if (bitmap != null && request.Mode != ScreenCaptureMode.Window)
+            if (bitmap != null && request.Mode is not (ScreenCaptureMode.Window or ScreenCaptureMode.ActiveWindow))
             {
                 MakeOpaque(bitmap);
             }

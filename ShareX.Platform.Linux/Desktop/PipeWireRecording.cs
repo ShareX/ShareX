@@ -130,16 +130,23 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
         }
     }
 
-    /// <summary>Raw I420 at a constant frame rate; pipewiresrc only sends frames when the screen changes.</summary>
+    /// <summary>
+    /// Request the capture rate at the source and drain it independently of conversion and pipe writes. A bounded queue
+    /// drops stale source frames before videorate makes the stream constant-rate. A second, non-leaky queue lets conversion
+    /// overlap pipe writes without dropping constant-rate frames. Serializing these stages can cause escalating duplication.
+    /// </summary>
     internal static IReadOnlyList<string> CreatePipelineArguments(uint node, PlatformSize frame, int frameRate) =>
     [
         "-q",
         "pipewiresrc", $"path={node.ToString(CultureInfo.InvariantCulture)}", "do-timestamp=true", "keepalive-time=1000", "always-copy=true", "!",
+        string.Create(CultureInfo.InvariantCulture, $"video/x-raw,max-framerate={Math.Max(1, frameRate)}/1"), "!",
+        "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "leaky=downstream", "!",
         "videorate", "!",
         "videoconvert", "!",
         string.Create(CultureInfo.InvariantCulture,
             $"video/x-raw,format=I420,width={frame.Width},height={frame.Height},framerate={Math.Max(1, frameRate)}/1"), "!",
-        "fdsink", "fd=1"
+        "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "!",
+        "fdsink", "sync=true", "fd=1"
     ];
 
     /// <summary>
@@ -163,6 +170,8 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
             [
                 "-q",
                 "pipewiresrc", $"path={node.ToString(CultureInfo.InvariantCulture)}", "do-timestamp=true", "keepalive-time=1000", "always-copy=true", "!",
+                string.Create(CultureInfo.InvariantCulture, $"video/x-raw,max-framerate={Math.Max(1, frameRate)}/1"), "!",
+                "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "leaky=downstream", "!",
                 "videorate", "!",
                 "videoconvert", "!",
                 string.Create(CultureInfo.InvariantCulture,
@@ -175,7 +184,8 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
                 "videoconvert", "!",
                 string.Create(CultureInfo.InvariantCulture,
                     $"video/x-raw,format=I420,width={crop.Width},height={crop.Height},framerate={fps}/1"), "!",
-                "fdsink", "fd=1"
+                "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "!",
+                "fdsink", "sync=true", "fd=1"
             ];
         }
 
@@ -183,11 +193,14 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
         [
             "-q",
             "pipewiresrc", $"path={node.ToString(CultureInfo.InvariantCulture)}", "do-timestamp=true", "keepalive-time=1000", "always-copy=true", "!",
+            string.Create(CultureInfo.InvariantCulture, $"video/x-raw,max-framerate={Math.Max(1, frameRate)}/1"), "!",
+            "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "leaky=downstream", "!",
             "videorate", "!",
             "videoconvert", "!",
             string.Create(CultureInfo.InvariantCulture,
                 $"video/x-raw,format=BGRx,width={frame.Width},height={frame.Height},framerate={fps}/1"), "!",
-            "fdsink", "fd=1"
+            "queue", "max-size-buffers=4", "max-size-bytes=0", "max-size-time=0", "!",
+            "fdsink", "sync=true", "fd=1"
         ];
     }
 
@@ -569,10 +582,12 @@ internal sealed class PortalRecordingBackend(ICommandRunner runner, LinuxDistrib
     {
         string directory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath();
         string pipe = Path.Combine(directory, $"sharex-recording-{Guid.NewGuid():N}.y4m");
+        // Keep the first wallclock timestamp for audio alignment, then preserve the constant-rate sequence supplied
+        // by videorate. Retimestamping every pipe read otherwise turns delivery jitter into duplicated/dropped frames.
         return new FFmpegVideoInput(
             DeviceName,
             $"-use_wallclock_as_timestamps 1 -probesize 32 -analyzeduration 0 -f yuv4mpegpipe -i \"{pipe}\"",
-            Array.Empty<string>())
+            [string.Create(CultureInfo.InvariantCulture, $"setpts=STARTPTS+N/({Math.Max(1, request.FrameRate)}*TB)")])
         {
             Source = new PipeWireRecordingSource(runner, request, pipe),
             UsesWallclockTimestamps = true

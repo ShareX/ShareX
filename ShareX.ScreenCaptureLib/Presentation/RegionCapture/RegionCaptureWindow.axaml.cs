@@ -97,6 +97,10 @@ public partial class RegionCaptureWindow : Window
     private SelectionResizeNodeKind? _resizeNode;
     private Point _pressPoint;
     private Point _lastPointerPoint;
+    private Point _lastPhysicalPointerPoint;
+    private Vector _keyboardPointerOffset;
+    private bool _usesKeyboardPointer;
+    private static readonly Cursor HiddenCaptureCursor = new(StandardCursorType.None);
     private Point _lastCreationPoint;
     private CaptureRegion _interactionStartRegion;
     // The shape the region tool selects. Ellipse and freehand regions are hidden toolbar items by default.
@@ -210,6 +214,7 @@ public partial class RegionCaptureWindow : Window
         else if (_isWaylandBackend)
         {
             ScalingChanged += OnWindowScalingChanged;
+            Resized += OnLayerShellResized;
         }
         else if (request.RegionCaptureOptions.ActiveMonitorMode)
         {
@@ -403,22 +408,41 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
-        if (_regionToolActive && e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        if (_regionToolActive && !e.Handled && _viewModel?.IsModalOpen != true &&
+            e.Source is not TextBox && FocusManager?.GetFocusedElement() is not TextBox &&
+            e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             int distance = e.KeyModifiers.HasFlag(KeyModifiers.Shift)
                 ? RegionCaptureOptions.MoveSpeedMaximum
                 : RegionCaptureOptions.MoveSpeedMinimum;
             int dx = e.Key == Key.Left ? -distance : e.Key == Key.Right ? distance : 0;
             int dy = e.Key == Key.Up ? -distance : e.Key == Key.Down ? distance : 0;
-            // Platforms that do not let applications move the pointer (most Wayland compositors) ignore this.
-            if (PlatformServices.IsInitialized)
+            bool movedSystemPointer = false;
+            if (!_usesKeyboardPointer && PlatformServices.IsInitialized)
             {
                 IWindowService windowService = PlatformServices.Current.Windows;
-
                 if (windowService.GetCursorPosition() is PlatformPoint cursor)
                 {
-                    windowService.SetCursorPosition(new PlatformPoint(cursor.X + dx, cursor.Y + dy));
+                    movedSystemPointer = windowService.SetCursorPosition(new PlatformPoint(cursor.X + dx, cursor.Y + dy));
                 }
+            }
+            if (!movedSystemPointer)
+            {
+                // Keep precision local to this capture when the compositor cannot warp the system pointer.
+                // Work in screenshot pixels, independent of the overlay's monitor scaling.
+                Point point = new(
+                    Math.Clamp(Math.Round(_lastPointerPoint.X) + dx, 0, _imageWidth - 1),
+                    Math.Clamp(Math.Round(_lastPointerPoint.Y) + dy, 0, _imageHeight - 1));
+                _usesKeyboardPointer = true;
+                _keyboardPointerOffset = point - _lastPhysicalPointerPoint;
+                _lastPointerPoint = point;
+                _regionOverlay.ShowKeyboardCursor = true;
+                _regionInputSurface.Cursor = HiddenCaptureCursor;
+                foreach (Border node in _regionResizeNodes.Values)
+                {
+                    node.Cursor = HiddenCaptureCursor;
+                }
+                UpdateRegionPointer(point, e.KeyModifiers);
             }
             e.Handled = true;
             return;
@@ -541,7 +565,7 @@ public partial class RegionCaptureWindow : Window
         _regionOverlay.ShowCenterCrosshair = _request.RegionCaptureOptions.ShowCenterCrosshair;
         _regionOverlay.ShowCursorCrosshair = _request.RegionCaptureOptions.ShowScreenCrosshair;
         _cursorScaling = GetInitialScaling();
-        _regionInputSurface.Cursor = CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
+        _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
         InitializeRegionResizeNodes();
 
         _magnifierView.IsVisible = IsMagnifierShown;
@@ -731,6 +755,7 @@ public partial class RegionCaptureWindow : Window
             _opened = true;
             DrawingPoint cursorPosition = CaptureHelpers.GetCursorPosition();
             _lastPointerPoint = ClampPoint(ScreenToImage(cursorPosition));
+            _lastPhysicalPointerPoint = _lastPointerPoint;
             UpdateToolbarPosition(cursorPosition);
             UpdateHud(_lastPointerPoint);
             _overlayHost?.RequestRender();
@@ -823,6 +848,10 @@ public partial class RegionCaptureWindow : Window
         _regionToolActive = true;
         _regionInputSurface.IsVisible = true;
         _regionInputSurface.IsHitTestVisible = true;
+        foreach (Border node in _regionResizeNodes.Values)
+        {
+            node.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetOpenHandCursor(_cursorScaling);
+        }
         _regionOverlay.IsVisible = true;
         _regionOverlay.ShowCursorCrosshair = _request?.RegionCaptureOptions.ShowScreenCrosshair == true;
         SetRegionResizeNodesVisible(!IsQuickCapture && CanResizeSelection());
@@ -830,7 +859,7 @@ public partial class RegionCaptureWindow : Window
         _viewModel?.SetActiveHostToolbarItem(RegionCaptureToolbar.GetItemId(_regionShape));
         _annotationToolbar.ShowToolOptions = false;
         _editorWorkspace.CancelActiveInteractionOrSelection();
-        _regionInputSurface.Cursor = CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
+        _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
         bool showMagnifier = IsMagnifierShown;
         bool showInfo = _request?.RegionCaptureOptions.ShowInfo == true;
         _magnifierView.IsVisible = showMagnifier;
@@ -848,6 +877,10 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
+        _usesKeyboardPointer = false;
+        _keyboardPointerOffset = default;
+        _lastPointerPoint = _lastPhysicalPointerPoint;
+        _regionOverlay.ShowKeyboardCursor = false;
         _regionToolActive = false;
         SetInteraction(RegionInteraction.None);
         bool showSelection = !IsQuickCapture && HasAnyRegion();
@@ -873,7 +906,7 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
-        Point point = ClampPoint(e.GetPosition(_regionInputSurface));
+        Point point = GetRegionPointerPoint(e);
         _lastPointerPoint = point;
         PointerPointProperties properties = e.GetCurrentPoint(_regionInputSurface).Properties;
 
@@ -982,7 +1015,7 @@ public partial class RegionCaptureWindow : Window
         SetRegionResizeNodesVisible(false);
         if (_interaction is RegionInteraction.Moving or RegionInteraction.Resizing)
         {
-            _regionInputSurface.Cursor = CursorAssetLoader.GetClosedHandCursor(_cursorScaling);
+            _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetClosedHandCursor(_cursorScaling);
         }
         e.Pointer.Capture(_regionInputSurface);
         e.Handled = true;
@@ -995,7 +1028,7 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
-        Point point = ClampPoint(e.GetPosition(_regionInputSurface));
+        Point point = GetRegionPointerPoint(e);
         _lastPointerPoint = point;
 
         if (TryCancelRegionCreation(e, point))
@@ -1008,6 +1041,18 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
+        UpdateRegionPointer(point, e.KeyModifiers);
+        e.Handled = true;
+    }
+
+    private Point GetRegionPointerPoint(PointerEventArgs e)
+    {
+        _lastPhysicalPointerPoint = ClampPoint(e.GetPosition(_regionInputSurface));
+        return ClampPoint(_lastPhysicalPointerPoint + _keyboardPointerOffset);
+    }
+
+    private void UpdateRegionPointer(Point point, KeyModifiers modifiers)
+    {
         UpdateHud(point);
 
         switch (_interaction)
@@ -1021,14 +1066,14 @@ public partial class RegionCaptureWindow : Window
                     SetInteraction(RegionInteraction.Creating);
                     _selectedCandidate = null;
                     SetSelection(new CaptureRegion(_regionOverlay.HoverShape, default), null);
-                    UpdateSelectionDuringCreation(point, e.KeyModifiers);
+                    UpdateSelectionDuringCreation(point, modifiers);
                 }
                 break;
             case RegionInteraction.Creating when _freehandPoints != null:
-                AddFreehandPoint(point, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                AddFreehandPoint(point, modifiers.HasFlag(KeyModifiers.Shift));
                 break;
             case RegionInteraction.Creating:
-                UpdateSelectionDuringCreation(point, e.KeyModifiers);
+                UpdateSelectionDuringCreation(point, modifiers);
                 break;
             case RegionInteraction.Moving:
                 MoveSelection(point.X - _pressPoint.X, point.Y - _pressPoint.Y, _interactionStartRegion);
@@ -1037,8 +1082,6 @@ public partial class RegionCaptureWindow : Window
                 ResizeSelection(point);
                 break;
         }
-
-        e.Handled = true;
     }
 
     private void OnRegionPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -1048,7 +1091,7 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
-        Point point = ClampPoint(e.GetPosition(_regionInputSurface));
+        Point point = GetRegionPointerPoint(e);
         _lastPointerPoint = point;
 
         if (TryCancelRegionCreation(e, point))
@@ -1081,7 +1124,7 @@ public partial class RegionCaptureWindow : Window
         e.Pointer.Capture(null);
         SetInteraction(RegionInteraction.None);
         _resizeNode = null;
-        _regionInputSurface.Cursor = CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
+        _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetCrosshairCursor(_cursorScaling);
         ResetCreationModifiers();
 
         if (_freehandPoints != null)
@@ -1403,12 +1446,12 @@ public partial class RegionCaptureWindow : Window
         }
 
         _cursorScaling = scaling;
-        _regionInputSurface.Cursor = _interaction is RegionInteraction.Moving or RegionInteraction.Resizing
+        _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : _interaction is RegionInteraction.Moving or RegionInteraction.Resizing
             ? CursorAssetLoader.GetClosedHandCursor(scaling)
             : CursorAssetLoader.GetCrosshairCursor(scaling);
         foreach (Border node in _regionResizeNodes.Values)
         {
-            node.Cursor = CursorAssetLoader.GetOpenHandCursor(scaling);
+            node.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetOpenHandCursor(scaling);
         }
     }
 
@@ -2713,6 +2756,15 @@ public partial class RegionCaptureWindow : Window
             return;
         }
 
+        if (_isWaylandBackend)
+        {
+            // On Wayland compositors without layer-shell (for example GNOME Mutter), an ordinary xdg_toplevel
+            // is constrained to the work area below the top panel, shifting the frozen screenshot and pointer
+            // by the panel height (#8867). Requesting FullScreen lets the compositor cover the entire display.
+            WindowState = Avalonia.Controls.WindowState.FullScreen;
+            return;
+        }
+
         // Set Position exactly once, while the window is still small, on the monitor the system will take the overlay's DPI
         // from once it spans the desktop. Then move it into place without reassigning Position, which would let Avalonia
         // change its cached scale. PositionAtAnchor keeps that scale only after the move: dropping DPI changes before it would
@@ -2745,7 +2797,7 @@ public partial class RegionCaptureWindow : Window
 
     private void ApplyPixelSize()
     {
-        if (_usesNativeWaylandLayerShell || _request == null)
+        if (_usesNativeWaylandLayerShell || _request == null || (_isWaylandBackend && WindowState == Avalonia.Controls.WindowState.FullScreen))
         {
             return;
         }
@@ -2797,7 +2849,7 @@ public partial class RegionCaptureWindow : Window
         }
 
         double renderScaling = double.IsFinite(RenderScaling) && RenderScaling > 0 ? RenderScaling : 1;
-        if (_usesNativeWaylandLayerShell && _request != null)
+        if ((_usesNativeWaylandLayerShell || (_isWaylandBackend && WindowState == Avalonia.Controls.WindowState.FullScreen)) && _request != null)
         {
             return ResolveLayerShellScaling(_imageWidth, _imageHeight, ClientSize, renderScaling);
         }
@@ -2844,10 +2896,10 @@ public partial class RegionCaptureWindow : Window
         }
         // UpdateHud switches the cursors to the scaling of the monitor under the pointer.
         _cursorScaling = scaling;
-        _regionInputSurface.Cursor = CursorAssetLoader.GetCrosshairCursor(scaling);
+        _regionInputSurface.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetCrosshairCursor(scaling);
         foreach (Border node in _regionResizeNodes.Values)
         {
-            node.Cursor = CursorAssetLoader.GetOpenHandCursor(scaling);
+            node.Cursor = _usesKeyboardPointer ? HiddenCaptureCursor : CursorAssetLoader.GetOpenHandCursor(scaling);
         }
     }
 

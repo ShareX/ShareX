@@ -44,7 +44,6 @@ public sealed class HotkeyRegistrar : IDisposable
     private readonly Action<Action> dispatch;
     private readonly Stopwatch repeatLimitTimer = Stopwatch.StartNew();
     private readonly HashSet<HotkeyInfo> registeredHotkeys = new();
-    private ushort lastId;
     private bool disposed;
 
     /// <summary>Raised on the UI thread with the <see cref="HotkeyInfo.ID"/> of the pressed hotkey.</summary>
@@ -167,13 +166,20 @@ public sealed class HotkeyRegistrar : IDisposable
     {
         lock (registeredHotkeys)
         {
-            do
+            for (ushort candidate = 1; candidate < ushort.MaxValue; candidate++)
             {
-                lastId = lastId == ushort.MaxValue ? (ushort)1 : (ushort)(lastId + 1);
+                if (!registeredHotkeys.Any(x => x.ID == candidate))
+                {
+                    return candidate;
+                }
             }
-            while (registeredHotkeys.Any(x => x.ID == lastId));
 
-            return lastId;
+            if (!registeredHotkeys.Any(x => x.ID == ushort.MaxValue))
+            {
+                return ushort.MaxValue;
+            }
+
+            throw new InvalidOperationException("No free hotkey IDs remain.");
         }
     }
 

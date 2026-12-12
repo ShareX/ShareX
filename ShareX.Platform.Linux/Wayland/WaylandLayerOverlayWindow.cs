@@ -158,7 +158,8 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
 
     public static WaylandLayerOverlayWindow? TryCreate(OverlayWindowOptions options)
     {
-        if (Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND_LAYER_OVERLAY") == "1")
+        if (Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND_LAYER_OVERLAY") == "1" ||
+            Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND") == "1")
         {
             return null;
         }

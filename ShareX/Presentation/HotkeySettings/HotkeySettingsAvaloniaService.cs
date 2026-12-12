@@ -129,7 +129,20 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
     public void SetTask(HotkeySettingsItem item, int taskValue)
     {
         HotkeySettings settings = GetSettings(item);
-        InvokeOnMainThread(() => settings.TaskSettings.Job = (HotkeyType)taskValue);
+        InvokeOnMainThread(() =>
+        {
+            HotkeyType newJob = (HotkeyType)taskValue;
+            if (settings.TaskSettings.Job == newJob)
+            {
+                return;
+            }
+
+            settings.TaskSettings.Job = newJob;
+            if (settings.HotkeyInfo.IsValidHotkey || settings.HotkeyInfo.Status == HotkeyStatus.Registered)
+            {
+                RegisterAndRetry(settings);
+            }
+        });
     }
 
     public void EditTask(HotkeySettingsItem item)
@@ -173,6 +186,13 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
             {
                 settings.HotkeyInfo.Hotkey = InputKey.None;
                 settings.HotkeyInfo.Win = false;
+                RegisterAndRetry(settings);
+                return;
+            }
+
+            if (settings.HotkeyInfo.IsValidHotkey && settings.TaskSettings.Job != HotkeyType.None && settings.HotkeyInfo.Status == HotkeyStatus.Registered)
+            {
+                return;
             }
 
             RegisterAndRetry(settings);

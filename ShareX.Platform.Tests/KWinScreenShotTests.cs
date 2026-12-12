@@ -88,6 +88,64 @@ public class KWinScreenShotTests
         });
     }
 
+    [LinuxPortalFact]
+    public async Task ActiveWindowUsesKWinWithoutAWindowHandleAndKeepsOptions()
+    {
+        await WithKWin(null, async (kwin, connection) =>
+        {
+            var request = new ScreenCaptureRequest
+            {
+                Mode = ScreenCaptureMode.ActiveWindow,
+                IncludeCursor = true,
+                Window = new WindowCaptureOptions { Transparent = true, IncludeShadow = true }
+            };
+            PixelBuffer image = await KWinScreenShot.CaptureActiveWindowAsync(connection, request, CancellationToken.None);
+            Assert.Equal("CaptureActiveWindow", kwin.Method);
+            Assert.Equal(2, image.Width);
+            Assert.True(kwin.NativeResolution);
+            Assert.True(kwin.IncludeCursor);
+            Assert.True(kwin.IncludeDecoration);
+            Assert.True(kwin.IncludeShadow);
+        });
+    }
+
+    [LinuxPortalFact]
+    public async Task ActiveWindowClientAreaExcludesDecorationAndShadow()
+    {
+        await WithKWin(null, async (kwin, connection) =>
+        {
+            var request = new ScreenCaptureRequest
+            {
+                Mode = ScreenCaptureMode.ActiveWindow,
+                Window = new WindowCaptureOptions { ClientAreaOnly = true }
+            };
+            await KWinScreenShot.CaptureActiveWindowAsync(connection, request, CancellationToken.None);
+            Assert.False(kwin.IncludeDecoration);
+            Assert.False(kwin.IncludeShadow);
+            Assert.False(kwin.IncludeCursor);
+        });
+    }
+
+    [LinuxPortalFact]
+    public async Task ActiveWindowRefusalDoesNotFallBackToCapturingWholeDesktop()
+    {
+        await WithKWin("org.kde.KWin.ScreenShot2.Error.NoAuthorized", async (_, connection) =>
+        {
+            var request = new ScreenCaptureRequest { Mode = ScreenCaptureMode.ActiveWindow };
+            await Assert.ThrowsAsync<DBusErrorReplyException>(() =>
+                KWinScreenShot.CaptureActiveWindowAsync(connection, request, CancellationToken.None));
+        });
+    }
+
+    [Theory]
+    [InlineData(6u)]
+    [InlineData(18u)]
+    public void WindowAlphaIsUnpremultipliedWithoutDarkeningEdges(uint format)
+    {
+        PixelBuffer image = KWinScreenShot.DecodeRaw([32, 32, 32, 128, 3, 3, 3, 0], new KWinImage(2, 1, 8, format), preserveAlpha: true);
+        Assert.Equal(new byte[] { 64, 64, 64, 128, 0, 0, 0, 0 }, image.Pixels);
+    }
+
     [Theory]
     [InlineData(3u, 4u, 4)]   // RGB16 and other formats are not used for screenshots.
     [InlineData(5u, 2u, 4)]   // Stride shorter than a row.
@@ -140,12 +198,15 @@ public class KWinScreenShotTests
         public bool HandlesChildPaths => false;
         public bool IncludeCursor { get; private set; }
         public bool NativeResolution { get; private set; }
+        public string? Method { get; private set; }
+        public bool IncludeDecoration { get; private set; }
+        public bool IncludeShadow { get; private set; }
 
         public ValueTask HandleMethodAsync(MethodContext context)
         {
             Message request = context.Request;
 
-            if (request.InterfaceAsString != KWinScreenShot.BusName || request.MemberAsString != "CaptureWorkspace")
+            if (request.InterfaceAsString != KWinScreenShot.BusName || request.MemberAsString is not ("CaptureWorkspace" or "CaptureActiveWindow"))
             {
                 context.ReplyUnknownMethodError();
                 return ValueTask.CompletedTask;
@@ -157,10 +218,13 @@ public class KWinScreenShotTests
                 return ValueTask.CompletedTask;
             }
 
+            Method = request.MemberAsString;
             Reader reader = request.GetBodyReader();
             Dictionary<string, VariantValue> options = reader.ReadDictionaryOfStringToVariantValue();
             IncludeCursor = options["include-cursor"].GetBool();
             NativeResolution = options["native-resolution"].GetBool();
+            IncludeDecoration = options.TryGetValue("include-decoration", out var decoration) && decoration.GetBool();
+            IncludeShadow = options.TryGetValue("include-shadow", out var shadow) && shadow.GetBool();
             SafeFileHandle target = reader.ReadHandle<SafeFileHandle>()!;
 
             using (MessageWriter reply = context.CreateReplyWriter("a{sv}"))

@@ -42,7 +42,12 @@ internal static class AvaloniaClipboard
         throw new PlatformNotSupportedException("Clipboard access is unavailable.");
 
     public static bool Clear() => DesktopServices.Run(async () => { await Clipboard.ClearAsync(); return true; });
-    public static string GetText() => DesktopServices.Run(() => Clipboard.TryGetTextAsync());
+    public static string GetText() => DesktopServices.Run(async () =>
+    {
+        string text = await Clipboard.TryGetTextAsync();
+        if (!string.IsNullOrEmpty(text) || !CanUsePlatformClipboardFallback()) return text;
+        return await PlatformServices.Current.Clipboard.GetTextAsync();
+    });
     public static bool SetText(string text) => DesktopServices.Run(async () =>
     {
         await Clipboard.SetTextAsync(text);
@@ -51,7 +56,12 @@ internal static class AvaloniaClipboard
     });
 
     public static string[] GetFiles() => DesktopServices.Run(async () =>
-        (await Clipboard.TryGetFilesAsync())?.Select(x => x.TryGetLocalPath()).Where(x => !string.IsNullOrEmpty(x)).ToArray());
+    {
+        string[] files = (await Clipboard.TryGetFilesAsync())?.Select(x => x.TryGetLocalPath()).Where(x => !string.IsNullOrEmpty(x)).ToArray();
+        if (files is { Length: > 0 } || !CanUsePlatformClipboardFallback()) return files;
+        IReadOnlyList<string> fallback = await PlatformServices.Current.Clipboard.GetFilesAsync();
+        return fallback.Count > 0 ? fallback.ToArray() : files;
+    });
 
     public static bool SetFiles(string[] paths) => DesktopServices.Run(async () =>
     {
@@ -105,13 +115,21 @@ internal static class AvaloniaClipboard
     public static bool Contains(string kind) => DesktopServices.Run(async () =>
     {
         IReadOnlyList<DataFormat> formats = await Clipboard.GetDataFormatsAsync();
-        return kind switch
+        bool found = kind switch
         {
             ClipboardDataFormats.Text => formats.Contains(DataFormat.Text),
             ClipboardDataFormats.FileDrop => formats.Contains(DataFormat.File),
             ClipboardDataFormats.Bitmap => formats.Contains(DataFormat.Bitmap) ||
                 formats.Any(x => x.Identifier is "PNG" or "image/png" or "public.png" or "CF_DIB" or "CF_DIBV5"),
             _ => formats.Any(x => x.Identifier.Equals(kind, StringComparison.OrdinalIgnoreCase))
+        };
+        if (found || formats.Count > 0 || !CanUsePlatformClipboardFallback()) return found;
+        return kind switch
+        {
+            ClipboardDataFormats.Bitmap => (await PlatformServices.Current.Clipboard.GetImageAsync()) != null,
+            ClipboardDataFormats.Text => !string.IsNullOrEmpty(await PlatformServices.Current.Clipboard.GetTextAsync()),
+            ClipboardDataFormats.FileDrop => (await PlatformServices.Current.Clipboard.GetFilesAsync()).Count > 0,
+            _ => false
         };
     });
 
@@ -120,11 +138,19 @@ internal static class AvaloniaClipboard
         byte[] png = await Clipboard.TryGetValueAsync(DataFormat.CreateBytesPlatformFormat(PlatformServices.Current.Clipboard.FormatNames.Png));
         if (png != null) return png;
         using AvaloniaBitmap bitmap = await Clipboard.TryGetBitmapAsync();
-        if (bitmap == null) return null;
-        using MemoryStream stream = new();
-        bitmap.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-        return stream.ToArray();
+        if (bitmap != null)
+        {
+            using MemoryStream stream = new();
+            bitmap.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            return stream.ToArray();
+        }
+        return CanUsePlatformClipboardFallback() ? await PlatformServices.Current.Clipboard.GetImageAsync() : null;
     });
+
+    private static bool CanUsePlatformClipboardFallback() =>
+        PlatformServices.IsInitialized &&
+        PlatformServices.Current.Info.IsWayland &&
+        PlatformServices.Current.Clipboard.Support.IsSupported;
 
     public static ClipboardData Capture() => DesktopServices.Run(async () =>
     {

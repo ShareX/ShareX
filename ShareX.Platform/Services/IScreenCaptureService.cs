@@ -55,7 +55,9 @@ public enum ScreenCaptureMode
     /// <summary>Let the OS or compositor ask the user to choose (xdg-desktop-portal, screencapture -i).</summary>
     Interactive,
     /// <summary>The window identified by <see cref="ScreenCaptureRequest.WindowHandle"/>, as it appears on screen.</summary>
-    Window
+    Window,
+    /// <summary>Capture the focused window directly without enumerating desktop windows.</summary>
+    ActiveWindow
 }
 
 /// <summary>Capture features beyond plain screen and region capture. Read them from <see cref="IScreenCaptureService.Features"/> before offering the option.</summary>
@@ -72,7 +74,9 @@ public enum ScreenCaptureFeatures
     /// <summary><see cref="WindowCaptureOptions.HideTaskbar"/> is honoured.</summary>
     HideTaskbar = 1 << 3,
     /// <summary><see cref="ScreenCaptureRequest.HdrToneMapping"/> is honoured.</summary>
-    HdrToneMapping = 1 << 4
+    HdrToneMapping = 1 << 4,
+    /// <summary>Direct active-window capture without a window handle is supported.</summary>
+    ActiveWindow = 1 << 5
 }
 
 public sealed record WindowCaptureOptions

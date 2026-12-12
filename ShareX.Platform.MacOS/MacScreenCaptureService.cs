@@ -221,6 +221,11 @@ public sealed class MacScreenCaptureService : IScreenCaptureService
 
     public async Task<ScreenCaptureResult> CaptureAsync(ScreenCaptureRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.Mode == ScreenCaptureMode.ActiveWindow)
+        {
+            throw new NotSupportedException("Capture the active window by its window handle on this platform.");
+        }
+
         // Without the permission screencapture returns only the wallpaper and ShareX's own windows.
         if (GetPermissionState() != PermissionState.Granted && !RequestPermission())
         {
