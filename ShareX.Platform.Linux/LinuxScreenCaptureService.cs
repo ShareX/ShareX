@@ -82,8 +82,11 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
     /// Window capture works wherever ShareX can list windows (X11, Hyprland, sway) and capture a region: it captures the window's
     /// rectangle as it is on screen. Through the portal that is the window's part of a whole-desktop screenshot. Transparency, client area only and the other Windows extras are not available.
     /// </summary>
-    private bool CanCaptureActiveWindow => info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Kde &&
-        !info.IsSandboxed && ActiveBackend != Backend.None;
+    internal static bool SupportsDirectActiveWindow(PlatformInfo info, bool hasCaptureBackend) =>
+        info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Kde &&
+        !info.IsSandboxed && hasCaptureBackend;
+
+    private bool CanCaptureActiveWindow => SupportsDirectActiveWindow(info, ActiveBackend != Backend.None);
 
     public ScreenCaptureFeatures Features =>
         (windows != null && windows.Support.IsSupported && ActiveBackend != Backend.None ? ScreenCaptureFeatures.Window : ScreenCaptureFeatures.None) |

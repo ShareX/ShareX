@@ -9,9 +9,15 @@ public class KWinActiveWindowTests
     public void KdeCapturesActiveWindowWithoutWindowEnumeration()
     {
         PlatformInfo kde = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Kde, "KDE", false);
+        Assert.True(LinuxScreenCaptureService.SupportsDirectActiveWindow(kde, hasCaptureBackend: true));
+        Assert.False(LinuxScreenCaptureService.SupportsDirectActiveWindow(kde, hasCaptureBackend: false));
+
         var service = new LinuxScreenCaptureService(kde, new RecordingRunner());
-        Assert.True(service.GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).IsSupported);
         Assert.False(service.GetFeatureSupport(ScreenCaptureFeatures.Window).IsSupported);
+        if (service.Support.IsSupported)
+        {
+            Assert.True(service.GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).IsSupported);
+        }
     }
 
     [Theory]
