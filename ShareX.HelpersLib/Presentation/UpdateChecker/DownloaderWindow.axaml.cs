@@ -101,7 +101,8 @@ public partial class DownloaderWindow : Window
                 window.AcceptHeader = "application/octet-stream";
             }
 
-            window.VerifyInstallerSignature = true;
+            // Only release builds are code signed; dev builds are published unsigned
+            window.VerifyInstallerSignature = !updateChecker.IsDev;
         });
     }
 
