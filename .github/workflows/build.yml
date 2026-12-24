@@ -2,9 +2,8 @@ name: Build ShareX
 
 on:
   push:
-    # Temporary while the cross-platform port is in progress.
-    branches-ignore:
-      - "cross-platform"
+    branches:
+      - "**"
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
     paths-ignore:
@@ -13,8 +12,13 @@ on:
       - "**/*.gitattributes"
 
 jobs:
+  avalonia-packages:
+    name: Avalonia
+    uses: ./.github/workflows/avalonia-packages.yml
+
   build:
     name: Build
+    needs: avalonia-packages
     runs-on: windows-latest
     environment: release
 
@@ -50,6 +54,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Avalonia packages
+        uses: ./.github/actions/avalonia-packages
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
