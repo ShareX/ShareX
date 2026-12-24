@@ -15,10 +15,38 @@ env:
   AVALONIA_FORK_REF: 44a2cafd2b033bcecf4446307cb3c409949adfad
 
 jobs:
+  # A Mac is only needed while the packages are not cached yet, so a macOS runner problem does not hold up the other builds.
+  check-cache:
+    name: Look for cached packages
+    runs-on: ubuntu-24.04
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read the package version
+        id: version
+        run: |
+          version=$(sed -n 's:.*<PackageVersion Include="Avalonia" Version="\([^"]*\)".*:\1:p' Directory.Packages.props | head -1)
+          [ -n "$version" ] || { echo "No Avalonia version in Directory.Packages.props" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the packages
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: avalonia-nuget
+          key: avalonia-nuget-v2-${{ env.AVALONIA_FORK_REF }}-${{ steps.version.outputs.version }}
+          lookup-only: true
+
   # Avalonia's macOS native library has to be built on a Mac, so the fork's packages are made in two steps. Both are cached by
   # the fork's commit, so after the first run this costs a minute or two.
   avalonia-native:
     name: Avalonia native library (macOS)
+    needs: check-cache
+    if: needs.check-cache.outputs.hit != 'true'
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -64,7 +92,9 @@ jobs:
 
   avalonia-packages:
     name: Avalonia packages
-    needs: avalonia-native
+    needs: [check-cache, avalonia-native]
+    # Skipped is fine: the packages are cached and already contain the library.
+    if: ${{ !cancelled() && needs.check-cache.result == 'success' && (needs.avalonia-native.result == 'success' || needs.avalonia-native.result == 'skipped') }}
     runs-on: ubuntu-24.04
 
     steps:
