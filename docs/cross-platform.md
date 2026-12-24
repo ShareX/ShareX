@@ -101,7 +101,7 @@ On Fedora (including Fedora 44 with RPM 6.0), install the `.rpm` with `sudo dnf 
 | `MACOS_NOTARY_PROFILE` | a `xcrun notarytool store-credentials` profile, or instead: |
 | `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` | an App Store Connect API key (.p8 path), its key id and issuer id |
 
-The Cross-platform workflow packages and starts the app for arm64 (`macos-latest`) and x64 (`macos-15-intel`) when started by hand and uploads both files. It signs and notarizes when the repository has the secrets `MACOS_CERTIFICATE` (the Developer ID Application certificate and key exported as .p12, base64), `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_KEY` (the .p8, base64), `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER`, and then checks the result with `spctl`. Release the `.dmg` files: the update checker on macOS looks for `macos-arm64.dmg` or `macos-x64.dmg` in the release and opens its download link.
+The Cross-platform workflow packages and starts the app for arm64 (`macos-latest`) and x64 (`macos-15-intel`) when started by hand and uploads both files. `build.yml` runs the same packaging (`packages.yml`) for every dev build and adds the Linux and macOS files to the release in ShareX/DevBuilds. It signs and notarizes when the repository has the secrets `MACOS_CERTIFICATE` (the Developer ID Application certificate and key exported as .p12, base64), `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_KEY` (the .p8, base64), `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER`, and then checks the result with `spctl`. Release the `.dmg` files: the update checker on macOS looks for `macos-arm64.dmg` or `macos-x64.dmg` in the release and opens its download link.
 
 ## Building
 

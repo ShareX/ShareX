@@ -298,6 +298,15 @@ jobs:
           name: MicrosoftStoreDebug-ARM64
           path: Output\ShareX-${{ env.APP_VERSION }}-MicrosoftStore-debug-${{ env.PLATFORM }}.appx
 
+  packages:
+    name: Packages
+    needs: avalonia-packages
+    if: github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/packages.yml
+    with:
+      build-number: ${{ github.run_number }}
+    secrets: inherit
+
   release:
     name: Release
     needs: build
@@ -452,3 +461,43 @@ jobs:
             # Output/ShareX-${{ env.APP_VERSION }}-setup-arm64.exe
             Output/ShareX-${{ env.APP_VERSION }}-portable-x64.zip
             # Output/ShareX-${{ env.APP_VERSION }}-portable-arm64.zip
+
+  # Adds the Linux and macOS packages to the dev release. It is a job of its own so that a failed package, most likely on a
+  # macOS runner, holds back neither the Windows files nor the packages that did build.
+  release-packages:
+    name: Release (Linux and macOS)
+    needs: [build, release, packages]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    env:
+      GH_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository_owner }}/DevBuilds
+      TAG: v${{ needs.build.outputs.APP_VERSION }}
+
+    steps:
+      - name: Download packages
+        if: env.GH_TOKEN != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{ShareX-*,RPM-GPG-KEY-ShareX.asc}"
+          path: Output
+          merge-multiple: true
+
+      - name: Add packages to the dev release
+        if: env.GH_TOKEN != ''
+        run: |
+          cd Output
+          gh release upload "$TAG" --clobber -- *
+          # Everything after the marker is replaced, so running the job again does not repeat the table.
+          marker="<!-- linux-macos -->"
+          body="$(gh release view "$TAG" --json body --jq .body)"
+          {
+            printf '%s\n\n%s\n' "${body%%"$marker"*}" "$marker"
+            printf '| Linux and macOS | SHA256 |\n| --- | --- |\n'
+            for file in *; do printf '| %s | `%s` |\n' "$file" "$(sha256sum "$file" | cut -d' ' -f1 | tr a-f A-F)"; done
+          } > "$RUNNER_TEMP/body.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
