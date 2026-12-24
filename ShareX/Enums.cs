@@ -27,10 +27,6 @@ using ShareX.HelpersLib;
 using System;
 using System.ComponentModel;
 
-#if MicrosoftStore
-using Windows.ApplicationModel;
-#endif
-
 namespace ShareX
 {
     public enum ShareXBuild
@@ -444,26 +440,6 @@ namespace ShareX
         VerticalLines,
         HorizontalLines
     }
-
-#if !MicrosoftStore
-    public enum StartupState
-    {
-        Disabled,
-        DisabledByUser,
-        Enabled,
-        DisabledByPolicy,
-        EnabledByPolicy
-    }
-#else
-    public enum StartupState
-    {
-        Disabled = StartupTaskState.Disabled,
-        DisabledByUser = StartupTaskState.DisabledByUser,
-        Enabled = StartupTaskState.Enabled,
-        DisabledByPolicy = StartupTaskState.DisabledByPolicy,
-        EnabledByPolicy = StartupTaskState.EnabledByPolicy
-    }
-#endif
 
     public enum NativeMessagingAction
     {

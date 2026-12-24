@@ -6,7 +6,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <Platforms>AnyCPU;x64;ARM64</Platforms>
-    <RuntimeIdentifier></RuntimeIdentifier>
+    <!-- The release build passes SelfContained for the whole solution, which needs a runtime identifier. -->
+    <RuntimeIdentifier Condition="'$(SelfContained)' != 'true'"></RuntimeIdentifier>
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
