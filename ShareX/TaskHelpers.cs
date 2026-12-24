@@ -2855,6 +2855,7 @@ namespace ShareX
         {
             GitHubUpdateChecker updateChecker = new GitHubUpdateChecker("ShareX", "DevBuilds")
             {
+                PackageSuffix = PlatformServices.Current.SystemInfo.UpdatePackageSuffix,
                 IsDev = true,
                 IsPortable = StartupOptions.Portable
             };
