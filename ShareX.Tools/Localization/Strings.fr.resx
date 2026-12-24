@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Cette découpe nécessite des images précédentes et ne peut pas être enregistrée sans perte. Sélectionnez le mode de découpe Réencodage et enregistrez à nouveau.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Le traitement GPU est indisponible sur ce système. Utilisez le traitement automatique ou le CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Arrière-plan supprimé en {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Chemin du fichier : {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X : {0}  Y : {1}  |  Largeur : {2}  Hauteur : {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Ce réglage n’est pas disponible pour la fenêtre sélectionnée.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Fenêtre sans titre</value>
   </data>
@@ -1522,6 +1528,9 @@ Chemin du fichier : {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Surligneur de souris</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>La mise en évidence de la souris n’est pas disponible sur ce bureau.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Chemin du fichier : {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Ombre de la fenêtre</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>La capture d’une région n’est pas disponible dans cet environnement de bureau.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Le presse-papiers ne contient aucune image.</value>

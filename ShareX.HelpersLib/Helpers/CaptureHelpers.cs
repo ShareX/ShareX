@@ -23,6 +23,9 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform.Imaging;
+using ShareX.Platform;
+using System.Collections.Generic;
 using System;
 using System.Drawing;
 using System.Linq;
@@ -88,19 +91,44 @@ namespace ShareX.HelpersLib
             return new Rectangle(ClientToScreen(r.Location), r.Size);
         }
 
-        public static Point GetCursorPosition()
+        /// <summary>The pointer position, or Point.Empty where the platform does not reveal it (most Wayland compositors).</summary>
+        /// <summary>
+        /// Screen coordinates to the pixels ShareX's own windows are placed in. The same on Windows, macOS and X11; scaled on
+        /// Hyprland with XWayland zero scaling (see <see cref="IWindowService.GetOwnWindowPixelScale"/>).
+        /// </summary>
+        public static Rectangle ScreenToOwnWindowPixels(Rectangle rectangle)
         {
-            if (NativeMethods.GetCursorPos(out POINT point))
-            {
-                return (Point)point;
-            }
-
-            return Point.Empty;
+            double scale = GetOwnWindowPixelScale(rectangle.Location);
+            return scale == 1 ? rectangle : new Rectangle((int)Math.Round(rectangle.X * scale), (int)Math.Round(rectangle.Y * scale),
+                (int)Math.Round(rectangle.Width * scale), (int)Math.Round(rectangle.Height * scale));
         }
 
+        public static Rectangle OwnWindowPixelsToScreen(Rectangle rectangle)
+        {
+            double scale = GetOwnWindowPixelScale(rectangle.Location);
+            return scale == 1 ? rectangle : new Rectangle((int)Math.Round(rectangle.X / scale), (int)Math.Round(rectangle.Y / scale),
+                (int)Math.Round(rectangle.Width / scale), (int)Math.Round(rectangle.Height / scale));
+        }
+
+        private static double GetOwnWindowPixelScale(Point point)
+        {
+            double scale = PlatformServices.IsInitialized ? PlatformServices.Current.Windows.GetOwnWindowPixelScale(new PlatformPoint(point.X, point.Y)) : 1;
+            return double.IsFinite(scale) && scale > 0 ? scale : 1;
+        }
+
+        public static Point GetCursorPosition()
+        {
+            PlatformPoint? point = PlatformServices.IsInitialized ? PlatformServices.Current.Windows.GetCursorPosition() : null;
+            return point is PlatformPoint p ? new Point(p.X, p.Y) : Point.Empty;
+        }
+
+        /// <summary>Moves the pointer where the platform allows it; most Wayland compositors do not.</summary>
         public static void SetCursorPosition(int x, int y)
         {
-            NativeMethods.SetCursorPos(x, y);
+            if (PlatformServices.IsInitialized)
+            {
+                PlatformServices.Current.Windows.SetCursorPosition(new PlatformPoint(x, y));
+            }
         }
 
         public static void SetCursorPosition(Point position)
@@ -113,12 +141,29 @@ namespace ShareX.HelpersLib
             return GetPixelColor(GetCursorPosition());
         }
 
+        /// <summary>The colour of one screen pixel, read with a one pixel screen capture.</summary>
         public static Color GetPixelColor(int x, int y)
         {
-            IntPtr hdc = NativeMethods.GetDC(IntPtr.Zero);
-            uint pixel = NativeMethods.GetPixel(hdc, x, y);
-            NativeMethods.ReleaseDC(IntPtr.Zero, hdc);
-            return Color.FromArgb((int)(pixel & 0x000000FF), (int)(pixel & 0x0000FF00) >> 8, (int)(pixel & 0x00FF0000) >> 16);
+            try
+            {
+                ScreenCaptureResult result = PlatformServices.Current.ScreenCapture
+                    .CaptureAsync(ScreenCaptureRequest.ForRegion(new PlatformRectangle(x, y, 1, 1)))
+                    .GetAwaiter().GetResult();
+                if (result.Pixels is PixelBuffer pixels)
+                {
+                    return Color.FromArgb(pixels.Pixels[2], pixels.Pixels[1], pixels.Pixels[0]);
+                }
+
+                // An encoded capture can carry the display's colour profile (macOS); read the colour as sRGB, like captures.
+                using SkiaSharp.SKBitmap bitmap = PlatformImageConverter.DecodeToSrgb(result.Png);
+                SkiaSharp.SKColor color = bitmap.GetPixel(0, 0);
+                return Color.FromArgb(color.Red, color.Green, color.Blue);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or PlatformNotSupportedException)
+            {
+                // Outside every screen, or the platform cannot capture here.
+                return Color.Empty;
+            }
         }
 
         public static Color GetPixelColor(Point position)
@@ -287,59 +332,67 @@ namespace ShareX.HelpersLib
             return CreateRectangle(posOnClick, newPosition);
         }
 
+        /// <summary>The window's visible frame (on Windows without the invisible resize borders), or Rectangle.Empty.</summary>
         public static Rectangle GetWindowRectangle(IntPtr handle)
         {
-            Rectangle rect = Rectangle.Empty;
+            PlatformRectangle? bounds = PlatformServices.Current.Windows.GetWindowBounds(handle.ToInt64());
+            return bounds is PlatformRectangle b ? new Rectangle(b.X, b.Y, b.Width, b.Height) : Rectangle.Empty;
+        }
 
-            if (NativeMethods.IsDWMEnabled() && NativeMethods.GetExtendedFrameBounds(handle, out Rectangle tempRect))
+        /// <summary>A window by its title: an exact match first, then the first window whose title contains the text. IntPtr.Zero when none.</summary>
+        public static IntPtr FindWindowByTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title))
             {
-                rect = tempRect;
+                return IntPtr.Zero;
             }
 
-            if (rect.IsEmpty)
+            IReadOnlyList<PlatformWindow> windows = PlatformServices.Current.Windows.GetWindows();
+            PlatformWindow window = windows.FirstOrDefault(x => x.Title == title) ??
+                windows.FirstOrDefault(x => x.Title.Contains(title, StringComparison.InvariantCultureIgnoreCase));
+            return window != null ? new IntPtr(window.Handle) : IntPtr.Zero;
+        }
+
+        /// <summary>Title, process and bounds of the window with keyboard focus, or null where the platform does not say.</summary>
+        public static WindowDetails GetActiveWindowDetails()
+        {
+            if (!PlatformServices.IsInitialized)
             {
-                rect = NativeMethods.GetWindowRect(handle);
+                return null;
             }
 
-            if (!Helpers.IsWindows10OrGreater() && NativeMethods.IsZoomed(handle))
-            {
-                rect = NativeMethods.MaximizedWindowFix(handle, rect);
-            }
-
-            return rect;
+            long handle = PlatformServices.Current.Windows.GetActiveWindowHandle();
+            return handle != 0 ? PlatformServices.Current.WindowManagement.GetDetails(handle) : null;
         }
 
         public static Rectangle GetActiveWindowRectangle()
         {
-            IntPtr handle = NativeMethods.GetForegroundWindow();
-            return GetWindowRectangle(handle);
+            return GetWindowRectangle(new IntPtr(PlatformServices.Current.Windows.GetActiveWindowHandle()));
         }
 
         public static Rectangle GetActiveWindowClientRectangle()
         {
-            IntPtr handle = NativeMethods.GetForegroundWindow();
-            return NativeMethods.GetClientRect(handle);
+            IWindowService windows = PlatformServices.Current.Windows;
+            PlatformRectangle? bounds = windows.GetClientBounds(windows.GetActiveWindowHandle());
+            return bounds is PlatformRectangle b ? new Rectangle(b.X, b.Y, b.Width, b.Height) : Rectangle.Empty;
         }
 
+        /// <summary>
+        /// Whether the active window covers its whole screen (a game or a full screen video). The desktop itself never counts:
+        /// the platform does not report it as the active window.
+        /// </summary>
         public static bool IsActiveWindowFullscreen()
         {
-            IntPtr handle = NativeMethods.GetForegroundWindow();
+            PlatformWindow window = PlatformServices.IsInitialized ? PlatformServices.Current.Windows.GetActiveWindow() : null;
 
-            if (handle.ToInt32() > 0)
+            if (window == null)
             {
-                WindowInfo windowInfo = new WindowInfo(handle);
-                string className = windowInfo.ClassName;
-                string[] ignoreList = new string[] { "Progman", "WorkerW" };
-
-                if (ignoreList.All(ignore => !className.Equals(ignore, StringComparison.OrdinalIgnoreCase)))
-                {
-                    Rectangle windowRectangle = windowInfo.Rectangle;
-                    Rectangle monitorRectangle = DesktopScreen.FromRectangle(windowRectangle).Bounds;
-                    return windowRectangle.Contains(monitorRectangle);
-                }
+                return false;
             }
 
-            return false;
+            Rectangle windowRectangle = new Rectangle(window.Bounds.X, window.Bounds.Y, window.Bounds.Width, window.Bounds.Height);
+            Rectangle monitorRectangle = DesktopScreen.FromRectangle(windowRectangle).Bounds;
+            return windowRectangle.Contains(monitorRectangle);
         }
 
         public static Rectangle EvenRectangleSize(Rectangle rect)

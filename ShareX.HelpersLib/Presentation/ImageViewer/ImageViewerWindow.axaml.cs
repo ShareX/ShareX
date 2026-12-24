@@ -33,6 +33,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using ShareX.AvaloniaUI.Theming;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -81,13 +82,35 @@ public partial class ImageViewerWindow : Window
         this.FindControl<Image>("PreviewImage")!.RenderTransform = _previewTransform;
         // Reset the zoom for a different image, but not for each frame of an animated GIF.
         _viewModel.ImageReplaced += (_, _) => _previewTransform.Matrix = Matrix.Identity;
-        System.Drawing.Rectangle activeScreen = CaptureHelpers.GetActiveScreenBounds();
+        DesktopScreen screen = DesktopScreen.FromPoint(CaptureHelpers.GetCursorPosition());
+        System.Drawing.Rectangle activeScreen = screen.Bounds;
+        // Keep the file information below the camera housing of a MacBook, which would hide it.
+        Border statusPanel = this.FindControl<Border>("StatusPanel")!;
+        statusPanel.Margin = new Thickness(statusPanel.Margin.Left, statusPanel.Margin.Top + screen.ObscuredTop, statusPanel.Margin.Right, statusPanel.Margin.Bottom);
         WindowStartupLocation = WindowStartupLocation.Manual;
         Position = new PixelPoint(activeScreen.X, activeScreen.Y);
+        if (PlatformServices.IsInitialized && PlatformServices.Current.Windows.FullScreenUsesSeparateSpace)
+        {
+            // The window covers the active screen instead (its bounds are in points there, as are window sizes).
+            WindowState = Avalonia.Controls.WindowState.Normal;
+            Width = activeScreen.Width;
+            Height = activeScreen.Height;
+            Opened += (_, _) =>
+            {
+                if (TryGetPlatformHandle()?.Handle is IntPtr handle && handle != IntPtr.Zero)
+                {
+                    PlatformServices.Current.Windows.CoverScreen(handle,
+                        new PlatformRectangle(activeScreen.X, activeScreen.Y, activeScreen.Width, activeScreen.Height));
+                }
+            };
+        }
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
         Title = Localization.Strings.ImageViewerWindow_Title;
         KeyDown += OnKeyDown;
         Deactivated += OnDeactivated;
+        // A closing window is deactivated on its way out. Closing it again from there reaches Avalonia while the
+        // native window is already gone, which crashes ShareX on macOS when the viewer has an owner.
+        Closing += (_, e) => _closeOnDeactivate &= e.Cancel;
         Closed += (_, _) => _viewModel.Dispose();
     }
 

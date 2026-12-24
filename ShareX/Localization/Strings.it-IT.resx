@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>Ruota le immagini in base all’orientamento EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>Avvia ShareX all'accesso</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>Salva</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>Mostra colonne</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>Mostra "Modifica con ShareX" nel menu contestuale del gestore file</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Mostra pulsante "Modifica nell'editor di immagini di ShareX" nel menu contestuale di Esplora file</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>Mostra icona nell'area di notifica</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>Mostra "Carica con ShareX" nel menu contestuale del gestore file</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Mostra pulsante "Carica con ShareX" nel menu contestuale di Esplora file</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>Espandi automaticamente il menu di acquisizione</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>L’area di notifica non fornisce eventi di clic con il pulsante centrale.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>Ignora le emoji durante la codifica URL</value>
@@ -2302,6 +2314,21 @@ Do you want to abort the active registrazione schermo?</value>
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>Inizia</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>Scegli l'aspetto dell'app.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>Rendi ShareX davvero tuo</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>Open source • Creato per Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>Open source • Creato per Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>Open source • Creato per macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>Puoi modificare queste opzioni in qualsiasi momento nelle impostazioni dell'applicazione.</value>
   </data>
@@ -2491,6 +2518,9 @@ Do you want to abort the active registrazione schermo?</value>
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>Acquisisci area client nelle acquisizioni finestra</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>Questa opzione di cattura non è disponibile in questo ambiente desktop.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>Caricamento acquisizione o appunti:</value>
@@ -3145,6 +3175,9 @@ Do you want to abort the active registrazione schermo?</value>
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>Limite dimensione (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>I suoni non sono disponibili in questo ambiente desktop.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>Suoni</value>

@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>Rodar imagens conforme a orientação EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>Iniciar o ShareX ao iniciar sessão</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>Guardar</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>Mostrar colunas</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>Mostrar "Editar com ShareX" no menu de contexto do gestor de ficheiros</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Mostrar botão de "Editar no editor de imagem do ShareX" no menu de contexto do Windows</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>Mostrar ícon na bandeja do sistema</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>Mostrar "Enviar com ShareX" no menu de contexto do gestor de ficheiros</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Mostrar botão de "Enviar com ShareX" no menu de contexto do Windows</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>Expandir automaticamente o menu de captura</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>A área de notificação não fornece eventos de clique com o botão do meio.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>Ignorar emojis ao codificar URLs</value>
@@ -2302,6 +2314,21 @@ Pretende cancelar a gravação de ecrã ativa?</value>
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>Começar</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>Escolha o aspeto e a experiência da aplicação.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>Personalize o ShareX</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>Código aberto • Criado para Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>Código aberto • Criado para Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>Código aberto • Criado para macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>Pode alterar estas opções a qualquer momento nas definições da aplicação.</value>
   </data>
@@ -2491,6 +2518,9 @@ Pretende cancelar a gravação de ecrã ativa?</value>
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>Capturar a área cliente nas capturas de janela</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>Esta opção de captura não está disponível neste ambiente de trabalho.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>Envio de captura ou da área de transferência:</value>
@@ -3145,6 +3175,9 @@ Pretende cancelar a gravação de ecrã ativa?</value>
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>Limite de tamanho (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>Os sons não estão disponíveis neste ambiente de trabalho.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>Sons</value>

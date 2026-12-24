@@ -25,6 +25,8 @@
 
 using ShareX.HelpersLib;
 
+using ShareX.Platform;
+
 namespace ShareX.PhotoEditor.Core;
 
 public sealed record FileFormatInfo(string Name, string[] Extensions, bool CanSave);
@@ -109,22 +111,11 @@ public static class ImageIO
         }
     }
 
-    /// <summary>Fallback decoder (GDI+) that also handles TIFF.</summary>
+    /// <summary>Fallback decoder: the system's codecs, which also read TIFF (GDI+ on Windows).</summary>
     private static SKBitmap? DecodeWithSystemDrawing(string path)
     {
-        if (!OperatingSystem.IsWindows()) return null;
-        try
-        {
-            using System.Drawing.Image image = System.Drawing.Image.FromFile(path);
-            using MemoryStream png = new();
-            image.Save(png, System.Drawing.Imaging.ImageFormat.Png);
-            png.Position = 0;
-            return SKBitmap.Decode(png);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
+        byte[]? png = PlatformServices.IsInitialized ? PlatformServices.Current.ImageCodecs.DecodeToPng(path) : null;
+        return png != null ? SKBitmap.Decode(png) : null;
     }
 
     /// <summary>Creates a single-layer document from a bitmap. Opaque images get a locked Background layer.</summary>
@@ -185,7 +176,7 @@ public static class ImageIO
                     case ".webp" when lossless:
                         {
                             // For lossless WebP the quality value sets compression effort, not image quality.
-                            using SKPixmap pixmap = bitmap.PeekPixels();
+                            using SKPixmap pixmap = bitmap.PeekPixels() ?? throw new InvalidOperationException("The image has no pixels to encode.");
                             using SKData data = pixmap.Encode(new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 75)) ?? throw new InvalidOperationException(Strings.ImageIO_WebPEncodingFailed);
                             data.SaveTo(stream);
                         }
@@ -217,12 +208,12 @@ public static class ImageIO
 
     private static void SaveTiff(SKBitmap bitmap, Stream stream)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException(Strings.ImageIO_TiffRequiresWindows);
+        IImageCodecService codecs = PlatformServices.Current.ImageCodecs;
+        if (!codecs.TiffSupport.IsSupported) throw new PlatformNotSupportedException(codecs.TiffSupport.Reason);
         using MemoryStream png = new();
         bitmap.Save(png, SKEncodedImageFormat.Png);
-        png.Position = 0;
-        using System.Drawing.Image image = System.Drawing.Image.FromStream(png);
-        image.Save(stream, System.Drawing.Imaging.ImageFormat.Tiff);
+        byte[] tiff = codecs.EncodeTiff(png.ToArray()) ?? throw new PlatformNotSupportedException(codecs.TiffSupport.Reason);
+        stream.Write(tiff);
     }
 
     public static SKBitmap FlattenOnto(SKBitmap bitmap, SKColor background)

@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AutoCaptureWindow_CaptureUnavailable" xml:space="preserve">
+    <value>이 데스크톱에서는 화면 캡처를 사용할 수 없습니다.</value>
+  </data>
   <data name="BaseRegionForm_InitializeComponent_Region_capture" xml:space="preserve">
     <value>영역 촬영</value>
   </data>
@@ -361,6 +364,9 @@
   <data name="FFmpegOptionsWindow_Quality" xml:space="preserve">
     <value>품질</value>
   </data>
+  <data name="FFmpegOptionsWindow_RecordingUnavailable" xml:space="preserve">
+    <value>이 데스크톱에서는 화면 녹화를 사용할 수 없습니다.</value>
+  </data>
   <data name="FFmpegOptionsWindow_Refresh_devices" xml:space="preserve">
     <value>장치 새로 고침</value>
   </data>
@@ -561,6 +567,9 @@
   </data>
   <data name="ScrollingCaptureWindow_Title" xml:space="preserve">
     <value>ShareX - 스크롤 캡처</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Unavailable" xml:space="preserve">
+    <value>이 데스크톱에서는 이 옵션으로 스크롤 캡처를 사용할 수 없습니다.</value>
   </data>
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>업로드 / 저장</value>

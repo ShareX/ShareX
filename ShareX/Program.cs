@@ -28,6 +28,7 @@
 using ShareX.AvaloniaUI.Integration;
 using ShareX.HelpersLib;
 using ShareX.ImageEditor.Integration;
+using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -47,6 +48,20 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationDiagnostics.Initialize();
+        PlatformServices.Initialize(PlatformBootstrap.CreateForCurrentOS());
+
+        try
+        {
+            Start(args);
+        }
+        finally
+        {
+            PlatformServices.Shutdown();
+        }
+    }
+
+    private static void Start(string[] args)
+    {
         _startTimer = Stopwatch.StartNew();
         ApplicationCommandLine.Initialize(args);
 
@@ -65,7 +80,8 @@ internal static class Program
         StartupOptions.MultiInstance = ApplicationCommandLine.IsCommandPresent("multi", "m");
 
         using (SingleInstanceManager singleInstanceManager = new(
-            ApplicationInfo.MutexName, ApplicationInfo.PipeName, !StartupOptions.MultiInstance, args))
+            PlatformServices.Current.SystemInfo.GetSingleInstanceMutexName(ApplicationInfo.MutexName), PlatformServices.Current.SystemInfo.GetSingleInstancePipeName(ApplicationInfo.PipeName),
+            !StartupOptions.MultiInstance, args))
         {
             if (!singleInstanceManager.IsSingleInstance || singleInstanceManager.IsFirstInstance)
             {
@@ -103,16 +119,25 @@ internal static class Program
         FileTypeRegistration.RegisterMissingExtensions();
         ApplicationDiagnostics.WriteStartupFlags();
 
+        // Avalonia cannot start without an active display, which a closed MacBook has until its screen wakes. Wait for one
+        // rather than aborting (AvaloniaUI/Avalonia#18895); this returns at once everywhere else.
+        if (PlatformServices.IsInitialized && !PlatformServices.Current.Windows.WaitForActiveDisplay(TimeSpan.FromSeconds(60)))
+        {
+            DebugHelper.WriteLine("No active display after 60 seconds; starting anyway.");
+        }
+
         DebugHelper.WriteLine("Avalonia application initializing.");
         AvaloniaBootstrapper.Initialize(args, StartApplicationAsync, ApplicationLifecycle.OnAvaloniaStopped);
         ApplicationDiagnostics.InitializeAvalonia();
 
         SettingManager.LoadInitialSettings();
+        FileTypeRegistration.RegisterBrowserHost();
         ApplicationState.UpdateManager = new ShareXUpdateManager();
         LanguageHelper.ChangeLanguage(ApplicationState.Settings.Language);
         CleanupManager.CleanupAsync();
 
         DebugHelper.WriteLine("Avalonia application starting.");
+        ApplicationLifecycle.HandleTerminationSignals();
         AvaloniaBootstrapper.Run();
 
         ApplicationLifecycle.CloseSequence();
@@ -121,45 +146,60 @@ internal static class Program
     private static async Task StartApplicationAsync()
     {
         ImageEditorIntegration.Initialize();
+        ApplicationActivation.Install();
 
-        if (ApplicationState.Settings.ShowStartScreen && !StartupOptions.Sandbox)
-        {
-            DebugHelper.WriteLine("Start screen opening.");
-            StartScreenWindow startScreen = new();
-            await startScreen.ShowAsync();
-            DebugHelper.WriteLine("Start screen closed.");
-        }
+        MainForm? hotkeyHost = null;
+        // Keep warnings behind welcome and all commands accepted during startup, including forwarded browser/CLI work.
+        HotkeyManager.StartupWarnings.Hold();
+        await ApplicationStartupPresentation.RunAsync(
+            welcomePending: ApplicationState.Settings.ShowStartScreen,
+            hasInitialActions: ApplicationCommandLine.HasStartupActions,
+            initializeRuntimeAsync: async () =>
+            {
+                DebugHelper.WriteLine("Hotkey host init started.");
+                hotkeyHost = new MainForm();
+                ApplicationLifecycle.AttachHost(hotkeyHost);
+                hotkeyHost.Initialize();
+                MainWindowIntegration.Prepare(hotkeyHost.TrayIconService);
+                await ApplicationSettingsRuntime.InitializeAsync(hotkeyHost);
+            },
+            showWelcomeAsync: ShowStartScreenAsync,
+            initializeMainWindow: () =>
+            {
+                bool showMainWindow = !(StartupOptions.SilentRun || ApplicationState.Settings.SilentRun) ||
+                    !ApplicationState.IsTrayUsable;
+                MainWindowIntegration.Initialize(hotkeyHost!.TrayIconService, showMainWindow);
+                ApplicationMenu.Install();
+                ShareX.Tools.MouseHighlighterManager.ActivateOnStartup(
+                    ApplicationState.DefaultTaskSettings.ToolsSettings.MouseHighlighterOptions);
+                DebugHelper.WriteLine("Startup time: {0} ms", _startTimer.ElapsedMilliseconds);
+            },
+            markReady: SingleInstanceCommandRouter.MarkReady,
+            executeInitialAsync: ApplicationCommandLine.ExecuteInitialAsync,
+            finishPresentation: () =>
+            {
+                IconPackPromptWindow.ShowOnceWithMainWindow();
 
-        DebugHelper.WriteLine("Hotkey host init started.");
-        MainForm hotkeyHost = new();
-        ApplicationLifecycle.AttachHost(hotkeyHost);
-        hotkeyHost.Initialize();
-
-        await ApplicationSettingsRuntime.InitializeAsync(hotkeyHost);
-
-        bool showMainWindow = !(StartupOptions.SilentRun || ApplicationState.Settings.SilentRun) ||
-            !ApplicationState.Settings.ShowTray;
-        MainWindowIntegration.Initialize(hotkeyHost.TrayIconService, showMainWindow);
-        SingleInstanceCommandRouter.MarkReady();
-
-        ShareX.Tools.MouseHighlighterManager.ActivateOnStartup(
-            ApplicationState.DefaultTaskSettings.ToolsSettings.MouseHighlighterOptions);
-
-        if (showMainWindow)
-        {
-            MainWindowIntegration.Activate();
-        }
-
-        IconPackPromptWindow.ShowOnceWithMainWindow();
-
-        DebugHelper.WriteLine("Startup time: {0} ms", _startTimer.ElapsedMilliseconds);
-        await ApplicationCommandLine.ExecuteInitialAsync();
-
-        if (ApplicationState.Settings.ActionsToolbarRunAtStartup)
-        {
-            TaskHelpers.OpenActionsToolbar();
-        }
-
+                if (ApplicationState.Settings.ActionsToolbarRunAtStartup)
+                {
+                    TaskHelpers.OpenActionsToolbar();
+                }
+            },
+            isClosing: () => ApplicationLifecycle.IsClosing,
+            completeStartup: SingleInstanceCommandRouter.CompleteStartup);
         DebugHelper.WriteLine("Hotkey host init finished.");
+    }
+
+    private static async Task ShowStartScreenAsync()
+    {
+        if (StartupOptions.Sandbox)
+        {
+            return;
+        }
+
+        DebugHelper.WriteLine("Start screen opening.");
+        StartScreenWindow startScreen = new();
+        await startScreen.ShowAsync();
+        DebugHelper.WriteLine("Start screen closed.");
     }
 }

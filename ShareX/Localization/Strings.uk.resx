@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>Повертати зображення відповідно до орієнтації EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>Запускати ShareX під час входу в систему</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>Зберегти</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>Показувати стовпці</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>Показувати «Редагувати за допомогою ShareX» у контекстному меню файлового менеджера</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Показувати кнопку „Редагувати в редакторі зображень ShareX“ у контекстному меню Провідника Windows</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>Показувати піктограму в області сповіщень</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>Показувати «Завантажити за допомогою ShareX» у контекстному меню файлового менеджера</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Показувати кнопку „Вивантажити із ShareX“ у контекстному меню Провідника Windows</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>Автоматично розгортати меню захоплення</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>Системний трей не надає подій клацання середньою кнопкою миші.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>Ігнорувати емодзі під час URL-кодування</value>
@@ -2302,6 +2314,21 @@
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>Почати</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>Виберіть вигляд і стиль програми.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>Налаштуйте ShareX під себе</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>Відкритий код • Створено для Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>Відкритий код • Створено для Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>Відкритий код • Створено для macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>Ці параметри можна будь-коли змінити в налаштуваннях програми.</value>
   </data>
@@ -2491,6 +2518,9 @@
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>Захоплювати клієнтську область під час захоплення вікон</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>Цей параметр захоплення недоступний у цьому середовищі стільниці.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>Завантаження захоплення або буфера обміну:</value>
@@ -3145,6 +3175,9 @@
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>Обмеження розміру (КБ):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>Звуки недоступні в цьому середовищі стільниці.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>Звуки</value>

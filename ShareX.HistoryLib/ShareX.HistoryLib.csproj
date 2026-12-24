@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <OutputType>Library</OutputType>
   </PropertyGroup>
   <ItemGroup>
@@ -21,5 +22,9 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Strings.resx</DependentUpon>
     </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShareX.HistoryLib.Tests" />
+    <InternalsVisibleTo Include="ShareX.HistoryLib.Tests.ExitProbe" />
   </ItemGroup>
 </Project>

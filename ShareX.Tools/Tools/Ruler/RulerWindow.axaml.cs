@@ -23,13 +23,16 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.AvaloniaUI.Windows;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using ShareX.AvaloniaUI.Theming;
+using ShareX.Platform;
 using ShareX.Tools.Controls;
 using ShareX.Tools.Ruler;
 
@@ -38,6 +41,8 @@ namespace ShareX.Tools;
 public partial class RulerWindow : Window
 {
     private RulerOverlayControl _overlay = null!;
+    private PixelRect? _captureBounds;
+    private bool _closed;
 
     public RulerWindow()
     {
@@ -45,15 +50,17 @@ public partial class RulerWindow : Window
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
         _overlay = this.FindControl<RulerOverlayControl>("RulerOverlay")!;
 
-        ConfigureOverlayAndCaptureScreen();
-
         KeyDown += OnKeyDown;
         AddHandler(PointerReleasedEvent, OnWindowPointerReleased);
         Opened += (_, _) =>
         {
+            if (_closed) return;
+            ApplyCaptureBounds();
             Activate();
             _overlay.Focus();
         };
+        ScalingChanged += (_, _) => Dispatcher.UIThread.Post(ApplyCaptureBounds, DispatcherPriority.Loaded);
+        Closed += (_, _) => _closed = true;
     }
 
     private void OnWindowPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -65,8 +72,10 @@ public partial class RulerWindow : Window
         }
     }
 
-    private void ConfigureOverlayAndCaptureScreen()
+    /// <summary>Captures before showing the overlay, including when the platform needs an asynchronous permission prompt.</summary>
+    public async Task ShowRulerAsync(CancellationToken cancellationToken = default)
     {
+        if (_closed) return;
         IReadOnlyList<Screen> screens = Screens.All;
         if (screens.Count == 0)
         {
@@ -78,14 +87,24 @@ public partial class RulerWindow : Window
         int right = screens.Max(screen => screen.Bounds.Right);
         int bottom = screens.Max(screen => screen.Bounds.Bottom);
         PixelRect bounds = new(left, top, right - left, bottom - top);
-        double scaling = Screens.ScreenFromPoint(bounds.Position)?.Scaling ?? screens[0].Scaling;
-
-        ScreenPixelBuffer screenPixelBuffer = ScreenPixelBuffer.Capture(bounds);
+        ScreenPixelBuffer screenPixelBuffer = await ScreenPixelBuffer.CaptureAsync(
+            PlatformServices.Current.ScreenCapture, bounds, cancellationToken);
+        if (_closed) return;
         _overlay.SetScreenPixelBuffer(screenPixelBuffer);
 
+        _captureBounds = screenPixelBuffer.Bounds;
+        ApplyCaptureBounds();
+        Show();
+    }
+
+    private void ApplyCaptureBounds()
+    {
+        if (_closed || _captureBounds is not PixelRect bounds) return;
+        double scaling = WindowScaling.GetPositionScaling(RenderScaling);
         Position = bounds.Position;
         Width = bounds.Width / scaling;
         Height = bounds.Height / scaling;
+        _overlay.InvalidateVisual();
     }
 
     private async Task CopyMeasurementAsync()

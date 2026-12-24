@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -23,11 +23,10 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System;
 using System.IO;
 using System.IO.Pipes;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -93,14 +92,9 @@ namespace ShareX.HelpersLib
 
                 try
                 {
-                    PipeSecurity pipeSecurity = new PipeSecurity();
-
-                    using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
-                    {
-                        pipeSecurity.AddAccessRule(new PipeAccessRule(identity.User, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-                    }
-
-                    using (NamedPipeServerStream namedPipeServer = NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, pipeSecurity))
+                    // CurrentUserOnly limits the pipe to this user on every OS: an ACL for the user's SID on Windows,
+                    // an owner-only socket on Linux and macOS. It replaces the Windows-only PipeSecurity that did the same.
+                    using (NamedPipeServerStream namedPipeServer = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
                     {
                         namedPipeServerCreated = true;
 
@@ -145,11 +139,13 @@ namespace ShareX.HelpersLib
         {
             try
             {
-                using (NamedPipeClientStream namedPipeClient = new NamedPipeClientStream(".", PipeName, PipeDirection.Out))
+                using (NamedPipeClientStream namedPipeClient = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
                 {
                     namedPipeClient.Connect(ConnectTimeout);
 
                     AllowFirstInstanceToSetForeground(namedPipeClient);
+
+                    args = ResolveRelativePaths(args, Environment.CurrentDirectory);
 
                     using (BinaryWriter writer = new BinaryWriter(namedPipeClient, Encoding.UTF8))
                     {
@@ -168,18 +164,39 @@ namespace ShareX.HelpersLib
             }
         }
 
+        // The first instance has its own working directory, so a file named relative to this one (as Nautilus and Caja
+        // scripts receive the selection, or "sharex image.png" in a terminal) would not be found there.
+        public static string[] ResolveRelativePaths(string[] args, string workingDirectory)
+        {
+            string[] resolved = new string[args.Length];
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                string argument = args[i];
+
+                if (!string.IsNullOrEmpty(argument) && !argument.StartsWith('-') && !Path.IsPathRooted(argument))
+                {
+                    string path = Path.GetFullPath(argument, workingDirectory);
+
+                    if (File.Exists(path) || Directory.Exists(path))
+                    {
+                        argument = path;
+                    }
+                }
+
+                resolved[i] = argument;
+            }
+
+            return resolved;
+        }
+
         // Only the foreground process may bring a window to front; others just flash in the taskbar.
         // This instance was usually started by the foreground process (for example Explorer), so it passes that right on to the first instance.
         private static void AllowFirstInstanceToSetForeground(NamedPipeClientStream namedPipeClient)
         {
-            if (!OperatingSystem.IsWindows()) return;
-
             try
             {
-                if (NativeMethods.GetNamedPipeServerProcessId(namedPipeClient.SafePipeHandle, out uint processId))
-                {
-                    NativeMethods.AllowSetForegroundWindow(processId);
-                }
+                PlatformServices.Current.ApplicationLaunch.AllowPipeServerToTakeForeground(namedPipeClient.SafePipeHandle);
             }
             catch (Exception e)
             {

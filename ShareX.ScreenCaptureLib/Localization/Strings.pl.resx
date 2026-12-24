@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AutoCaptureWindow_CaptureUnavailable" xml:space="preserve">
+    <value>Przechwytywanie ekranu jest niedostępne na tym pulpicie.</value>
+  </data>
   <data name="BaseRegionForm_InitializeComponent_Region_capture" xml:space="preserve">
     <value>Przechwytywanie regionu</value>
   </data>
@@ -361,6 +364,9 @@
   <data name="FFmpegOptionsWindow_Quality" xml:space="preserve">
     <value>Jakość</value>
   </data>
+  <data name="FFmpegOptionsWindow_RecordingUnavailable" xml:space="preserve">
+    <value>W tym środowisku pulpitu nagrywanie ekranu jest niedostępne.</value>
+  </data>
   <data name="FFmpegOptionsWindow_Refresh_devices" xml:space="preserve">
     <value>Odśwież urządzenia</value>
   </data>
@@ -561,6 +567,9 @@
   </data>
   <data name="ScrollingCaptureWindow_Title" xml:space="preserve">
     <value>ShareX - Przechwytywanie przewijane</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Unavailable" xml:space="preserve">
+    <value>Przechwytywanie z przewijaniem z tymi opcjami jest niedostępne w tym środowisku pulpitu.</value>
   </data>
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>Prześlij / Zapisz</value>

@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Questo taglio richiede fotogrammi precedenti e non può essere salvato senza perdita. Seleziona la modalità di taglio Ricodifica e salva di nuovo.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Su questo sistema non è disponibile il processamento GPU. Usa il processamento automatico o CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Sfondo rimosso in {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Percorso file: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Larghezza: {2}  Altezza: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Questa impostazione non è disponibile per la finestra selezionata.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Finestra senza titolo</value>
   </data>
@@ -1522,6 +1528,9 @@ Percorso file: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Evidenziatore del mouse</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>L’evidenziazione del mouse non è disponibile in questo ambiente desktop.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Percorso file: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Ombra finestra</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>L’acquisizione di un’area non è disponibile in questo ambiente desktop.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Gli appunti non contengono un’immagine.</value>

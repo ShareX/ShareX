@@ -25,17 +25,18 @@
 
 #nullable enable
 
-using ShareX.HelpersLib;
+using ShareX.Platform;
 using SkiaSharp;
 using System;
 using System.Drawing;
 
 namespace ShareX.ScreenCaptureLib.Presentation.RegionCapture;
 
-/// <param name="WindowHandle">The detected window whose whole rectangle is the capture, or zero.</param>
+/// <param name="Window">The window under the selection, for the file name and history (title and process).</param>
+/// <param name="WindowHandle">The detected window whose whole rectangle is the capture, or zero. Used to recapture its rounded corners.</param>
 public sealed record AvaloniaRegionCaptureResult(
     SKBitmap Image,
     Rectangle ScreenRectangle,
-    WindowInfo? WindowInfo,
+    PlatformWindow? Window,
     bool ImageModified,
-    IntPtr WindowHandle = default);
+    long WindowHandle = 0);

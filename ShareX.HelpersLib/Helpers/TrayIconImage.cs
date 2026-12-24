@@ -31,8 +31,8 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
 using Avalonia.Platform;
-using Microsoft.Win32;
 using ShareX.Icons;
+using ShareX.Platform;
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
@@ -46,8 +46,6 @@ namespace ShareX.HelpersLib;
 /// </summary>
 public static class TrayIconImage
 {
-    private const string PersonalizeRegistryPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-    private const string SystemUsesLightThemeRegistryValue = "SystemUsesLightTheme";
     private static readonly int[] IconSizes = [16, 20, 24, 32, 40, 48, 64];
 
     /// <summary>
@@ -86,8 +84,7 @@ public static class TrayIconImage
         }
 
         SKColor skColor = new(color.R, color.G, color.B, color.A);
-        int size = OperatingSystem.IsWindows() ? Math.Max(NativeMethods.GetSystemMetrics(SystemMetric.SM_CXSMICON),
-            NativeMethods.GetSystemMetrics(SystemMetric.SM_CYSMICON)) : 16;
+        int size = PlatformServices.Current.Preferences.SmallIconSize;
         byte[] imageData = RenderIcon(icon, skColor, size);
 
         using MemoryStream stream = new(imageData, writable: false);
@@ -101,20 +98,11 @@ public static class TrayIconImage
 
     private static System.Drawing.Color GetThemeIconColor()
     {
-        return (OperatingSystem.IsWindows() ? IsLightTaskbarTheme() :
-            Application.Current?.PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Light) ?
-            System.Drawing.Color.Black :
-            System.Drawing.Color.White;
-    }
+        // Windows keeps the task bar theme apart from the app theme; elsewhere the panel follows the desktop theme.
+        bool light = PlatformServices.Current.Preferences.SystemUsesLightTheme ??
+            Application.Current?.PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Light;
 
-    private static bool IsLightTaskbarTheme()
-    {
-        int? value = RegistryHelpers.GetValueDWord(
-            PersonalizeRegistryPath,
-            SystemUsesLightThemeRegistryValue,
-            RegistryHive.CurrentUser);
-
-        return value != 0;
+        return light ? System.Drawing.Color.Black : System.Drawing.Color.White;
     }
 
     private static byte[] CreateIconData(string icon, SKColor color)
@@ -188,23 +176,14 @@ public static class TrayIconImage
             _synchronizationContext = SynchronizationContext.Current;
 
             RefreshIcon();
-            if (OperatingSystem.IsWindows())
-            {
-                SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
-                SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-            }
+            PlatformServices.Current.Preferences.Changed += OnPreferencesChanged;
             if (Application.Current?.PlatformSettings is { } platform) platform.ColorValuesChanged += OnColorsChanged;
             IconCatalog.PackChanged += OnPackChanged;
         }
 
         private void OnPackChanged(object? sender, EventArgs e) => QueueRefresh();
 
-        private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
-        {
-            QueueRefresh();
-        }
-
-        private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+        private void OnPreferencesChanged(object? sender, EventArgs e)
         {
             QueueRefresh();
         }
@@ -247,11 +226,7 @@ public static class TrayIconImage
             }
 
             _disposed = true;
-            if (OperatingSystem.IsWindows())
-            {
-                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-                SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-            }
+            PlatformServices.Current.Preferences.Changed -= OnPreferencesChanged;
             if (Application.Current?.PlatformSettings is { } platform) platform.ColorValuesChanged -= OnColorsChanged;
             IconCatalog.PackChanged -= OnPackChanged;
             _trayIcon.Icon = null;

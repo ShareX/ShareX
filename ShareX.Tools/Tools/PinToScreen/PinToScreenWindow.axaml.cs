@@ -23,6 +23,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.AvaloniaUI.Windows;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -32,6 +33,7 @@ using Avalonia.Media.Imaging;
 using ShareX.AvaloniaUI.Input;
 using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 
 namespace ShareX.Tools;
 
@@ -86,37 +88,40 @@ public partial class PinToScreenWindow : Window
         ScalingChanged += OnScalingChanged;
         ApplyOptions(resize: false);
         UpdateCursor();
+        ConfigureInitialPlacement();
     }
 
     private void OnOpened(object? sender, EventArgs e)
     {
         _opened = true;
+        ConfigureInitialPlacement();
+    }
 
-        // Like ShareX 21, 100% shows the image pixel for pixel, so sizes and positions are worked out in physical
-        // pixels for the screen the window is about to be placed on, which may not be the one it opened on.
-        System.Drawing.Rectangle workingArea = _requestedLocation.HasValue
-            ? System.Drawing.Rectangle.Empty
-            : CaptureHelpers.GetActiveScreenWorkingArea();
-        PixelPoint anchor = _requestedLocation.HasValue
-            ? new PixelPoint(_requestedLocation.Value.X, _requestedLocation.Value.Y)
-            : new PixelPoint(workingArea.X + workingArea.Width / 2, workingArea.Y + workingArea.Height / 2);
-        double scaling = Screens.ScreenFromPoint(anchor)?.Scaling ?? RenderScaling;
+    private void ConfigureInitialPlacement()
+    {
+        PlatformPoint? anchor = _requestedLocation.HasValue
+            ? new PlatformPoint(_requestedLocation.Value.X, _requestedLocation.Value.Y)
+            : PlatformServices.IsInitialized ? PlatformServices.Current.Windows.GetCursorPosition() : null;
+        ScreenInfo[] screens = Screens.All.Select((screen, index) => new ScreenInfo(index.ToString(), screen.DisplayName ?? string.Empty,
+            new PlatformRectangle(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height),
+            new PlatformRectangle(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height),
+            screen.IsPrimary, screen.Scaling)).ToArray();
+        ScreenInfo? target = PinToScreenGeometry.FindScreen(screens, anchor);
 
+        // Like ShareX 21, 100% shows the image pixel for pixel, so sizes are worked out in physical pixels for the screen the
+        // window is about to be placed on, which may not be the one it opened on.
+        double scaling = target?.ScaleFactor ?? RenderScaling;
         ResizeWindow(keepCenter: false, scaling);
 
-        System.Drawing.Point location;
-        if (_requestedLocation.HasValue)
+        if (_requestedLocation is System.Drawing.Point origin)
         {
-            int inset = GetOuterInsetPixels(scaling);
-            location = new System.Drawing.Point(_requestedLocation.Value.X - inset, _requestedLocation.Value.Y - inset);
-        }
-        else
-        {
-            System.Drawing.Size size = new(_windowPixelSize.Width, _windowPixelSize.Height);
-            location = Helpers.GetPosition(Options.Placement, Options.PlacementOffset, workingArea, size);
+            // The image goes exactly where it was captured.
+            Position = PinToScreenGeometry.GetPositionForImageOrigin(origin, GetOuterInsetPixels(scaling), scaling,
+                WindowScaling.GetPositionScaling(scaling));
+            return;
         }
 
-        Position = new PixelPoint(location.X, location.Y);
+        Position = PinToScreenGeometry.GetInitialPosition(target, new Avalonia.Size(Width, Height), Options.Placement, Options.PlacementOffset);
     }
 
     private void OnScalingChanged(object? sender, EventArgs e)
@@ -183,9 +188,10 @@ public partial class PinToScreenWindow : Window
 
         if (keepCenter && previousSize.Width > 0 && previousSize.Height > 0)
         {
-            Position = new PixelPoint(
-                previousPosition.X + (previousSize.Width - windowSize.Width) / 2,
-                previousPosition.Y + (previousSize.Height - windowSize.Height) / 2);
+            // Windows are placed in device pixels, except on macOS, which places them in points.
+            Position = PinToScreenGeometry.KeepCenter(previousPosition,
+                new Avalonia.Size(previousSize.Width / scaling, previousSize.Height / scaling),
+                new Avalonia.Size(width, height), WindowScaling.GetPositionScaling(scaling));
         }
 
         _scaleText.Text = $"{_imageScale}%";

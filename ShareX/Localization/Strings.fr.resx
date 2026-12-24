@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>Faire pivoter les images selon l’orientation EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>Lancer ShareX à l'ouverture de session</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>Enregistrer</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>Afficher les colonnes</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>Afficher « Modifier avec ShareX » dans le menu contextuel du gestionnaire de fichiers</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Afficher le bouton « Modifier dans l’éditeur d’images ShareX » dans le menu contextuel de l’Explorateur Windows</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>Afficher l’icône de la zone de notification</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>Afficher « Envoyer avec ShareX » dans le menu contextuel du gestionnaire de fichiers</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Afficher le bouton « Téléverser avec ShareX » dans le menu contextuel de l’Explorateur Windows</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>Développer automatiquement le menu de capture</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>La zone de notification ne fournit pas d’événements de clic avec le bouton du milieu.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>Ignorer les émojis lors de l’encodage d’URL</value>
@@ -2302,6 +2314,21 @@ Voulez-vous annuler l'enregistrement d'écran en cours ?</value>
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>Commencer</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>Choisissez l’apparence et le style de l’application.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>Personnalisez ShareX</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>Open source • Conçu pour Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>Open source • Conçu pour Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>Open source • Conçu pour macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>Vous pouvez modifier ces options à tout moment dans les paramètres de l’application.</value>
   </data>
@@ -2491,6 +2518,9 @@ Voulez-vous annuler l'enregistrement d'écran en cours ?</value>
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>Capturer la zone cliente lors des captures de fenêtre</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>Cette option de capture n’est pas disponible dans cet environnement de bureau.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>Envoi de capture ou du presse-papiers :</value>
@@ -3145,6 +3175,9 @@ Voulez-vous annuler l'enregistrement d'écran en cours ?</value>
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>Limite de taille (ko) :</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>Les sons ne sont pas disponibles dans cet environnement de bureau.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>Sons</value>

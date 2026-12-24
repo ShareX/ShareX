@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Ten fragment wymaga wcześniejszych klatek i nie można go zapisać bezstratnie. Wybierz tryb przycinania Ponowne kodowanie i zapisz ponownie.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Przetwarzanie przez GPU jest niedostępne w tym systemie. Użyj przetwarzania automatycznego lub przez CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Tło usunięto w {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Szerokość: {2}  Wysokość: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>To ustawienie jest niedostępne dla wybranego okna.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Okno bez tytułu</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Podświetlanie kliknięć myszy</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>W tym środowisku pulpitu wyróżnianie myszy jest niedostępne.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Cień okna</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Przechwytywanie obszaru nie jest dostępne w tym środowisku pulpitu.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Schowek nie zawiera obrazu.</value>

@@ -42,33 +42,22 @@ namespace ShareX
                 return await ExecuteRegionCaptureAvaloniaAsync(taskSettings);
             }
 
-            return Execute(taskSettings);
-        }
-
-        protected override TaskMetadata Execute(TaskSettings taskSettings)
-        {
             Rectangle bounds = RegionCaptureIntegration.LastRegionRectangle;
+            Bitmap bmp = await TaskHelpers.GetScreenshot(taskSettings).CaptureRectangleAsync(bounds);
+            IReadOnlyList<Rectangle> regions = RegionCaptureIntegration.LastRegionRectangles;
 
-            if (!bounds.IsEmpty)
+            if (bmp != null && regions.Count > 1)
             {
-                Bitmap bmp = TaskHelpers.GetScreenshot(taskSettings).CaptureRectangle(bounds);
-                IReadOnlyList<Rectangle> regions = RegionCaptureIntegration.LastRegionRectangles;
+                List<Rectangle> localRegions = regions
+                    .Select(region => new Rectangle(region.X - bounds.X, region.Y - bounds.Y, region.Width, region.Height))
+                    .ToList();
 
-                if (bmp != null && regions.Count > 1)
-                {
-                    List<Rectangle> localRegions = regions
-                        .Select(region => new Rectangle(region.X - bounds.X, region.Y - bounds.Y, region.Width, region.Height))
-                        .ToList();
-
-                    Bitmap masked = RegionCaptureTasks.ApplyRegionMask(bmp, localRegions);
-                    bmp.Dispose();
-                    bmp = masked;
-                }
-
-                return new TaskMetadata(bmp);
+                Bitmap masked = RegionCaptureTasks.ApplyRegionMask(bmp, localRegions);
+                bmp.Dispose();
+                bmp = masked;
             }
 
-            return null;
+            return new TaskMetadata(bmp);
         }
     }
 }

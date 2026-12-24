@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>EXIF अभिविन्यास से छवियाँ घुमाएँ</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>साइन इन करने पर ShareX चलाएँ</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>सहेजें</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>कॉलम दिखाएँ</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>फ़ाइल प्रबंधक के संदर्भ मेनू में "ShareX से संपादित करें" दिखाएँ</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Windows Explorer संदर्भ मेनू में "ShareX छवि संपादक में संपादित करें" बटन दिखाएँ</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>ट्रे आइकन दिखाएँ</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>फ़ाइल प्रबंधक के संदर्भ मेनू में "ShareX से अपलोड करें" दिखाएँ</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>Windows Explorer संदर्भ मेनू में "ShareX से अपलोड करें" बटन दिखाएँ</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>कैप्चर मेनू स्वतः विस्तृत करें</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>डेस्कटॉप की सिस्टम ट्रे मध्य माउस बटन के क्लिक इवेंट उपलब्ध नहीं कराती है।</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>URL एन्कोडिंग में इमोजी अनदेखा करें</value>
@@ -2302,6 +2314,21 @@
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>शुरू करें</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>चुनें कि ऐप कैसा दिखे और महसूस हो।</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>ShareX को अपना बनाएँ</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>ओपन सोर्स • Windows के लिए निर्मित</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>ओपन सोर्स • Linux के लिए निर्मित</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>ओपन सोर्स • macOS के लिए निर्मित</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>आप इन विकल्पों को एप्लिकेशन सेटिंग में कभी भी बदल सकते हैं।</value>
   </data>
@@ -2491,6 +2518,9 @@
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>विंडो कैप्चर में क्लाइंट क्षेत्र कैप्चर करें</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>यह कैप्चर विकल्प इस डेस्कटॉप पर उपलब्ध नहीं है।</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>कैप्चर या क्लिपबोर्ड अपलोड:</value>
@@ -3145,6 +3175,9 @@
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>आकार सीमा (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>इस डेस्कटॉप परिवेश में ध्वनियाँ उपलब्ध नहीं हैं।</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>ध्वनियाँ</value>

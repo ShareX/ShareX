@@ -415,10 +415,10 @@ namespace ShareX
         public float ScreenRecordMicrophoneGain = 1f;
         public bool ScreenRecordCamera = false;
         public string ScreenRecordCameraDeviceId = "";
-        public ShareX.ScreenRecordingLib.CameraCaptureResolution ScreenRecordCameraResolution = ShareX.ScreenRecordingLib.CameraCaptureResolution.Size1280x720;
+        public ShareX.Platform.CameraCaptureResolution ScreenRecordCameraResolution = ShareX.Platform.CameraCaptureResolution.Size1280x720;
         public int ScreenRecordCameraFPS = 30;
-        public ShareX.ScreenRecordingLib.CameraOverlayPosition ScreenRecordCameraPosition = ShareX.ScreenRecordingLib.CameraOverlayPosition.BottomRight;
-        public ShareX.ScreenRecordingLib.CameraOverlayShape ScreenRecordCameraShape = ShareX.ScreenRecordingLib.CameraOverlayShape.Rectangle;
+        public ShareX.Platform.CameraOverlayPosition ScreenRecordCameraPosition = ShareX.Platform.CameraOverlayPosition.BottomRight;
+        public ShareX.Platform.CameraOverlayShape ScreenRecordCameraShape = ShareX.Platform.CameraOverlayShape.Rectangle;
         public int ScreenRecordCameraWidthPercent = 20;
         public int ScreenRecordCameraMargin = 20;
         public bool ScreenRecordRequireHardwareEncoder = true;

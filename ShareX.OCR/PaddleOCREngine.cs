@@ -25,6 +25,7 @@
 
 using Microsoft.ML.OnnxRuntime;
 using SkiaSharp;
+using System.Runtime.InteropServices;
 
 namespace ShareX.OCR;
 
@@ -60,6 +61,14 @@ public sealed class PaddleOCREngine : IDisposable
     // The models are copied next to the application under this folder.
     public static string DefaultModelsFolder => Path.Combine(AppContext.BaseDirectory, "Models");
 
+    private static readonly Lazy<bool> Available = new(() =>
+        FindModelFolder(DefaultModelsFolder, DetectionModelNames) != null &&
+        FindModelFolder(DefaultModelsFolder, RecognitionModelNames) != null &&
+        NativeLibrary.TryLoad("onnxruntime", typeof(InferenceSession).Assembly, null, out _));
+
+    // Whether the models and the ONNX runtime are here. The runtime has no Intel Mac (osx-x64) build.
+    public static bool IsAvailable => Available.Value;
+
     // Loading the models takes a moment, so one engine is kept for the life of the process.
     public static PaddleOCREngine Shared
     {
@@ -79,8 +88,8 @@ public sealed class PaddleOCREngine : IDisposable
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL
         };
 
-        DetectionModelFolder = FindModelFolder(modelsFolder, DetectionModelNames, BuiltInDetectionModelName);
-        RecognitionModelFolder = FindModelFolder(modelsFolder, RecognitionModelNames, BuiltInRecognitionModelName);
+        DetectionModelFolder = FindModelFolder(modelsFolder, DetectionModelNames) ?? Path.Combine(modelsFolder, BuiltInDetectionModelName);
+        RecognitionModelFolder = FindModelFolder(modelsFolder, RecognitionModelNames) ?? Path.Combine(modelsFolder, BuiltInRecognitionModelName);
         _detector = new TextDetector(DetectionModelFolder, sessionOptions);
 
         try
@@ -94,9 +103,9 @@ public sealed class PaddleOCREngine : IDisposable
         }
     }
 
-    // Returns the first model in the list that has both its files. When none does, the built-in one is returned, so
-    // loading it reports that model as missing.
-    private static string FindModelFolder(string modelsFolder, string[] modelNames, string builtInModelName)
+    // Returns the first model in the list that has both its files. Null when none does, so the caller can name the
+    // built-in model and let loading report it as missing.
+    private static string? FindModelFolder(string modelsFolder, string[] modelNames)
     {
         foreach (string modelName in modelNames)
         {
@@ -111,7 +120,7 @@ public sealed class PaddleOCREngine : IDisposable
             }
         }
 
-        return Path.Combine(modelsFolder, builtInModelName);
+        return null;
     }
 
     public OCRResult Recognize(SKBitmap bitmap, float minScore = DefaultMinScore)

@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Localization;
 using ShareX.ScreenCaptureLib;
 using ShareX.Tools;
@@ -34,8 +35,6 @@ using System.Threading.Tasks;
 using MessageBox = ShareX.AvaloniaUI.MessageBox;
 using MessageBoxButtons = ShareX.AvaloniaUI.MessageBoxButtons;
 using MessageBoxIcon = ShareX.AvaloniaUI.MessageBoxIcon;
-using NativeRecordingOptions = ShareX.ScreenRecordingLib.RecordingOptions;
-using NativeScreenRecorder = ShareX.ScreenRecordingLib.ScreenRecorder;
 
 namespace ShareX
 {
@@ -44,7 +43,7 @@ namespace ShareX
         public static bool IsRecording { get; private set; }
 
         private static ScreenRecorder screenRecorder;
-        private static NativeScreenRecorder nativeRecorder;
+        private static INativeScreenRecording nativeRecorder;
         private static ScreenRecordWindow recordForm;
         private static ScreenRecorderBarWindow configurationBar;
 
@@ -98,7 +97,8 @@ namespace ShareX
 
         private static async Task StartRecording(ScreenRecordOutput outputType, TaskSettings taskSettings, ScreenRecordStartMethod startMethod = ScreenRecordStartMethod.Region)
         {
-            bool useNative = taskSettings.CaptureSettings.ScreenRecordUseNative;
+            // ShareX's own recorder where the system has one (Windows 11 22H2 and later); FFmpeg otherwise.
+            bool useNative = taskSettings.CaptureSettings.ScreenRecordUseNative && PlatformServices.Current.NativeScreenRecorder.Support.IsSupported;
             bool isGif = outputType == ScreenRecordOutput.GIF;
             if (!useNative && isGif)
             {
@@ -137,7 +137,7 @@ namespace ShareX
             }
 
             Rectangle captureRectangle = Rectangle.Empty;
-            IntPtr captureWindow = IntPtr.Zero;
+            long captureWindow = 0;
             TaskMetadata metadata = new TaskMetadata();
 
             switch (startMethod)
@@ -148,7 +148,7 @@ namespace ShareX
                     if (selection != null)
                     {
                         captureRectangle = selection.Value.Rectangle;
-                        metadata.UpdateInfo(selection.Value.WindowInfo);
+                        metadata.UpdateInfo(selection.Value.Window);
                     }
                     break;
                 case ScreenRecordStartMethod.ActiveWindow:
@@ -161,10 +161,8 @@ namespace ShareX
                         captureRectangle = CaptureHelpers.GetActiveWindowRectangle();
                     }
 
-                    IntPtr handle = NativeMethods.GetForegroundWindow();
-                    if (!taskSettings.CaptureSettings.CaptureClientArea) captureWindow = handle;
-                    WindowInfo activeWindowInfo = new WindowInfo(handle);
-                    metadata.UpdateInfo(activeWindowInfo);
+                    if (!taskSettings.CaptureSettings.CaptureClientArea) captureWindow = PlatformServices.Current.Windows.GetActiveWindowHandle();
+                    metadata.UpdateInfo(CaptureHelpers.GetActiveWindowDetails());
                     break;
                 case ScreenRecordStartMethod.CustomRegion:
                     captureRectangle = taskSettings.CaptureSettings.CaptureCustomRegion;
@@ -231,7 +229,8 @@ namespace ShareX
 
             float duration = taskSettings.CaptureSettings.ScreenRecordFixedDuration ? taskSettings.CaptureSettings.ScreenRecordDuration : 0;
 
-            recordForm = new ScreenRecordWindow(captureRectangle)
+            // The window is placed in its own pixels; recording uses screen coordinates.
+            recordForm = new ScreenRecordWindow(CaptureHelpers.ScreenToOwnWindowPixels(captureRectangle))
             {
                 ActivateWindow = startMethod == ScreenRecordStartMethod.Region,
                 Duration = duration,
@@ -244,7 +243,7 @@ namespace ShareX
             recordForm.PauseRequested += () => nativeRecorder?.Pause();
             recordForm.ResumeRequested += () =>
             {
-                if (captureWindow == IntPtr.Zero) nativeRecorder?.Resume(recordForm.RecordingRegion);
+                if (captureWindow == 0) nativeRecorder?.Resume(ToPlatformRectangle(recordForm.RecordingRegion));
                 else nativeRecorder?.Resume();
             };
 
@@ -298,7 +297,12 @@ namespace ShareX
 
                         if (recordForm.Status == ScreenRecordingStatus.Paused)
                         {
-                            recordForm.RecordResetEvent.WaitOne();
+                            // The window owns the event and disposes it when it closes; a closed window ends the recording.
+                            if (OwnedWait.Wait(recordForm.RecordResetEvent, () => recordForm.IsDisposed) == OwnedWaitResult.OwnerClosed)
+                            {
+                                abortRequested = true;
+                                break;
+                            }
                         }
                         else
                         {
@@ -309,7 +313,11 @@ namespace ShareX
                             {
                                 recordForm.InvokeSafe(() => recordForm.StartCountdown(delay));
 
-                                recordForm.RecordResetEvent.WaitOne(delay);
+                                if (OwnedWait.Wait(recordForm.RecordResetEvent, () => recordForm.IsDisposed, delay) == OwnedWaitResult.OwnerClosed)
+                                {
+                                    abortRequested = true;
+                                    break;
+                                }
                             }
                         }
 
@@ -336,7 +344,7 @@ namespace ShareX
 
                             recordForm.ChangeState(ScreenRecordState.AfterStart);
 
-                            captureRectangle = recordForm.RecordingRegion;
+                            captureRectangle = CaptureHelpers.OwnWindowPixelsToScreen(recordForm.RecordingRegion);
 
                             ScreenRecordingOptions options = new ScreenRecordingOptions()
                             {
@@ -350,11 +358,8 @@ namespace ShareX
                                 DrawCursor = taskSettings.CaptureSettings.ScreenRecordShowCursor
                             };
 
-                            Screenshot screenshot = TaskHelpers.GetScreenshot(taskSettings);
-                            screenshot.CaptureCursor = taskSettings.CaptureSettings.ScreenRecordShowCursor;
-
                             screenRecorder?.Dispose();
-                            screenRecorder = new ScreenRecorder(ScreenRecordOutput.FFmpeg, options, screenshot, captureRectangle);
+                            screenRecorder = new ScreenRecorder(ScreenRecordOutput.FFmpeg, options, captureRectangle);
                             screenRecorder.RecordingStarted += ScreenRecorder_RecordingStarted;
                             screenRecorder.EncodingProgressChanged += ScreenRecorder_EncodingProgressChanged;
                             using (IDisposable highlighter = taskSettings.CaptureSettings.ScreenRecordMouseHighlighter
@@ -404,18 +409,22 @@ namespace ShareX
 
                 if (!useNative && taskSettings.CaptureSettings.ScreenRecordTwoPassEncoding && !abortRequested && screenRecorder != null && File.Exists(path))
                 {
-                    recordForm.ChangeState(ScreenRecordState.Encoding);
+                    recordForm?.ChangeState(ScreenRecordState.Encoding);
 
                     path = ProcessTwoPassEncoding(path, metadata, taskSettings);
                 }
 
-                if (recordForm != null)
+                // Drop the reference even when the window has already closed (InvokeSafe then skips the callback), and close it at
+                // most once.
+                ScreenRecordWindow window = recordForm;
+                recordForm = null;
+
+                if (window != null && !window.IsDisposed)
                 {
-                    recordForm.InvokeSafe(() =>
+                    window.InvokeSafe(() =>
                     {
-                        recordForm.Close();
-                        recordForm.Dispose();
-                        recordForm = null;
+                        window.Close();
+                        window.Dispose();
                     });
                 }
 
@@ -476,7 +485,7 @@ namespace ShareX
             });
         }
 
-        private static async Task<bool> RecordNativeAsync(string path, IntPtr captureWindow, TaskSettings settings, bool replaceExisting, bool isGif)
+        private static async Task<bool> RecordNativeAsync(string path, long captureWindow, TaskSettings settings, bool replaceExisting, bool isGif)
         {
             // HandleExistsFile has already applied the user's overwrite policy. Commit a completed
             // recording afterward so aborts, restarts and startup errors preserve an existing file.
@@ -484,10 +493,10 @@ namespace ShareX
             while (true)
             {
                 bool completed = false;
-                NativeRecordingOptions options = new()
+                NativeRecordingRequest options = new()
                 {
                     OutputPath = recordingPath,
-                    Region = recordForm.RecordingRegion,
+                    Region = ToPlatformRectangle(recordForm.RecordingRegion),
                     WindowHandle = captureWindow,
                     FramesPerSecond = isGif ? settings.CaptureSettings.GIFFPS : settings.CaptureSettings.ScreenRecordFPS,
                     VideoBitrate = settings.CaptureSettings.ScreenRecordVideoBitrate * 1000,
@@ -528,10 +537,10 @@ namespace ShareX
                     if (recordForm.Status == ScreenRecordingStatus.Aborted) return true;
                     if (recordForm.Status == ScreenRecordingStatus.Stopped) return true;
                     // A waiting recording region can be dragged. Rebuild for its final physical coordinates.
-                    if (captureWindow == IntPtr.Zero && options.Region != recordForm.RecordingRegion)
+                    if (captureWindow == 0 && options.Region != ToPlatformRectangle(recordForm.RecordingRegion))
                     {
                         await nativeRecorder.DisposeAsync();
-                        nativeRecorder = CreateNativeRecorder(options with { Region = recordForm.RecordingRegion });
+                        nativeRecorder = CreateNativeRecorder(options with { Region = ToPlatformRectangle(recordForm.RecordingRegion) });
                         await nativeRecorder.PrepareAsync();
                     }
                     recordForm.ChangeState(ScreenRecordState.AfterStart);
@@ -551,7 +560,7 @@ namespace ShareX
                         var result = await nativeRecorder.Completion;
                         completed = true;
                         DebugHelper.WriteLine("Native screen recording completed. Encoder: {0}, hardware: {1}, frames: {2}, dropped: {3}, audio discontinuities: {4}",
-                            result.Encoder.Name, result.Encoder.IsHardwareAccelerated, result.VideoFrames, result.DroppedVideoFrames, result.AudioDiscontinuities);
+                            result.EncoderName, result.IsHardwareAccelerated, result.VideoFrames, result.DroppedVideoFrames, result.AudioDiscontinuities);
                     }
                 }
                 catch (OperationCanceledException) when (recordForm.Status == ScreenRecordingStatus.Aborted || recordForm.Status == ScreenRecordingStatus.Stopped || recordForm.RestartRequested)
@@ -584,9 +593,12 @@ namespace ShareX
             }
         }
 
-        private static NativeScreenRecorder CreateNativeRecorder(NativeRecordingOptions options)
+        private static PlatformRectangle ToPlatformRectangle(Rectangle rectangle) =>
+            new PlatformRectangle(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
+
+        private static INativeScreenRecording CreateNativeRecorder(NativeRecordingRequest options)
         {
-            NativeScreenRecorder recorder = new(options);
+            INativeScreenRecording recorder = PlatformServices.Current.NativeScreenRecorder.Create(options);
             recorder.Diagnostic += message => DebugHelper.WriteLine("Native recorder: " + message);
             recorder.EncodingProgressChanged += progress =>
             {
@@ -600,14 +612,15 @@ namespace ShareX
             return recorder;
         }
 
+        // FFmpeg can report after the window closed; late reports are ignored.
         private static void ScreenRecorder_RecordingStarted()
         {
-            recordForm.ChangeState(ScreenRecordState.AfterRecordingStart);
+            recordForm?.ChangeState(ScreenRecordState.AfterRecordingStart);
         }
 
         private static void ScreenRecorder_EncodingProgressChanged(int progress)
         {
-            recordForm.ChangeStateProgress(progress);
+            recordForm?.ChangeStateProgress(progress);
         }
 
         private static string ProcessTwoPassEncoding(string input, TaskMetadata metadata, TaskSettings taskSettings, bool deleteInputFile = true)

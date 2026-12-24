@@ -46,17 +46,21 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Center"
                     Spacing="12">
-            <Button Width="40"
-                    Height="32"
-                    Padding="0"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    ToolTip.Tip="{x:Static res:Strings.ColorPickerPanel_Pickcolorfromscreen}"
-                    AutomationProperties.Name="{x:Static res:Strings.ColorPickerPanel_Pickcolorfromscreen}"
-                    Click="OnScreenColorPickerClick">
-                <controls:IconPresenter Icon="{x:Static theming:EditorIcons.ScreenColorPicker}"
-                                        FontSize="16"/>
-            </Button>
+            <!-- Holds the reason as a tooltip when the platform cannot pick colors from the screen (a disabled button shows none). -->
+            <Border x:Name="ScreenPickerAvailability" Background="Transparent">
+                <Button x:Name="PickScreenButton"
+                        Width="40"
+                        Height="32"
+                        Padding="0"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTip.Tip="{x:Static res:Strings.ColorPickerPanel_Pickcolorfromscreen}"
+                        AutomationProperties.Name="{x:Static res:Strings.ColorPickerPanel_Pickcolorfromscreen}"
+                        Click="OnScreenColorPickerClick">
+                    <controls:IconPresenter Icon="{x:Static theming:EditorIcons.ScreenColorPicker}"
+                                            FontSize="16"/>
+                </Button>
+            </Border>
 
             <!-- Recently used colors, filled in code -->
             <StackPanel x:Name="RecentColorsPanel"

@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 
 namespace ShareX
 {
@@ -31,11 +32,19 @@ namespace ShareX
     {
         public UpdateChannel UpdateChannel { get; set; }
 
+        // Portable builds, and platforms without ShareX's installer (Linux and macOS, where updates come from the package
+        // manager and installer signatures cannot be checked), open the release page instead of downloading the Windows setup.
+        private static bool OpensReleasePage => StartupOptions.Portable ||
+            (PlatformServices.IsInitialized && !PlatformServices.Current.CodeSignature.Support.IsSupported);
+
+        private static string PackageSuffix => PlatformServices.IsInitialized ? PlatformServices.Current.SystemInfo.UpdatePackageSuffix : null;
+
         public override GitHubUpdateChecker CreateUpdateChecker()
         {
             return new GitHubUpdateChecker("ShareX", "ShareX")
             {
-                IsPortable = StartupOptions.Portable,
+                IsPortable = OpensReleasePage,
+                PackageSuffix = PackageSuffix,
                 IncludePreRelease = UpdateChannel == UpdateChannel.PreRelease,
                 IgnoreRevision = true
             };

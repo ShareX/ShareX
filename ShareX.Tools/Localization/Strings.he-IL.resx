@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>הקטע הזה דורש תמונות קודמות ולא ניתן לשמור אותו ללא אובדן. יש לבחור במצב החיתוך קידוד מחדש ולשמור שוב.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>עיבוד באמצעות GPU אינו זמין במערכת זו. יש להשתמש בעיבוד אוטומטי או באמצעות CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>הרקע הוסר בתוך {0} אלפיות שנייה.</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  רוחב: {2}  גובה: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>הגדרה זו אינה זמינה לחלון שנבחר.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>חלון ללא כותרת</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>סימון עכבר</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>הדגשת העכבר אינה זמינה בסביבת שולחן העבודה הזו.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>צל חלון</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>לכידת אזור אינה זמינה בסביבת שולחן העבודה הזו.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>הלוח אינו מכיל תמונה.</value>

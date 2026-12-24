@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>ช่วงที่ตัดนี้ต้องใช้เฟรมก่อนหน้าและไม่สามารถบันทึกแบบไม่สูญเสียคุณภาพได้ เลือกโหมดตัด เข้ารหัสใหม่ แล้วบันทึกอีกครั้ง</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>ระบบนี้ไม่รองรับการประมวลผลด้วย GPU โปรดใช้การประมวลผลอัตโนมัติหรือ CPU</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>ลบพื้นหลังใน {0} ms แล้ว</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0} Y: {1} | ความกว้าง: {2} ความสูง: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>การตั้งค่านี้ไม่พร้อมใช้งานสำหรับหน้าต่างที่เลือก</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>ไม่มีชื่อ หน้าต่าง</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>ปากกาเน้นข้อความเมาส์</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>ไม่สามารถไฮไลต์เมาส์บนเดสก์ท็อปนี้ได้</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>หน้าต่าง เงา</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>ไม่สามารถจับภาพพื้นที่ในสภาพแวดล้อมเดสก์ท็อปนี้ได้</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>คลิปบอร์ด ไม่ มี รูปภาพ.</value>

@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
 using ShareX.ScreenCaptureLib.Presentation.RegionCapture;
 using SkiaSharp;
@@ -41,11 +42,6 @@ namespace ShareX
         // background captures differed.
         private const int TransparentCaptureDelay = 300;
 
-        protected override TaskMetadata Execute(TaskSettings taskSettings)
-        {
-            return null;
-        }
-
         protected override async Task<TaskMetadata> ExecuteAsync(TaskSettings taskSettings)
         {
             return await ExecuteRegionCaptureAvaloniaAsync(taskSettings);
@@ -61,30 +57,43 @@ namespace ShareX
                 ? CaptureHelpers.GetActiveScreenBounds()
                 : CaptureHelpers.GetScreenBounds();
 
-            // The capture is already a new bitmap owned by this request, so it is handed over without a copy.
+            // Sample the cursor first: taking the screenshot can take a moment (screencapture on macOS), and by then the user may
+            // already be dragging, which would put the cursor at the start of the selection instead of where it was.
+            CursorCapture cursor = taskSettings.CaptureSettings.ShowCursor ? PlatformServices.Current.ScreenCapture.CaptureCursor() : null;
+
             SKBitmap frozenScreenshot = activeMonitorMode
-                ? screenshot.CaptureActiveMonitor()
-                : screenshot.CaptureFullscreen();
+                ? await screenshot.CaptureActiveMonitorAsync()
+                : await screenshot.CaptureFullscreenAsync();
+
+            if (frozenScreenshot == null)
+            {
+                return null;
+            }
+
+            if (screenBounds.IsEmpty)
+            {
+                // GNOME and KDE on Wayland do not reveal the screen layout; the capture covers the whole desktop.
+                screenBounds = new Rectangle(0, 0, frozenScreenshot.Width, frozenScreenshot.Height);
+            }
 
             SKBitmap cursorBitmap = null;
             Point cursorPosition = Point.Empty;
 
-            if (taskSettings.CaptureSettings.ShowCursor)
+            // The cursor is drawn by the region capture editor so it can be moved or removed. Wayland does not reveal it.
+            if (cursor != null)
             {
-                CursorData cursorData = new CursorData();
-                if (cursorData.IsVisible)
-                {
-                    cursorBitmap = cursorData.ToBitmap(frozenScreenshot, screenBounds.Location);
-                    cursorPosition = new Point(
-                        cursorData.DrawPosition.X - screenBounds.X,
-                        cursorData.DrawPosition.Y - screenBounds.Y);
-                }
+                cursorBitmap = PlatformImageConverter.ToSKBitmap(cursor.Image);
+                // Screen coordinates to screenshot pixels: on a Retina Mac the screen is in points and the screenshot has two pixels each.
+                double pixelsPerX = screenBounds.Width > 0 ? frozenScreenshot.Width / (double)screenBounds.Width : 1;
+                double pixelsPerY = screenBounds.Height > 0 ? frozenScreenshot.Height / (double)screenBounds.Height : 1;
+                cursorPosition = new Point((int)System.Math.Round((cursor.Position.X - screenBounds.X) * pixelsPerX),
+                    (int)System.Math.Round((cursor.Position.Y - screenBounds.Y) * pixelsPerY));
             }
 
             AvaloniaRegionCaptureRequest request = new AvaloniaRegionCaptureRequest
             {
                 Screenshot = frozenScreenshot,
-                // Screen captures are opaque: WindowsImageInterop.Capture and HDR correction set alpha to 255.
+                // Screen captures are opaque: Screenshot sets the alpha of every screen capture to 255.
                 ScreenshotIsOpaque = true,
                 ScreenBounds = screenBounds,
                 RegionCaptureOptions = taskSettings.CaptureSettingsReference.RegionCaptureOptions,
@@ -105,7 +114,7 @@ namespace ShareX
             {
                 Bitmap output = null;
 
-                if (result.WindowHandle != IntPtr.Zero && taskSettings.CaptureSettings.CaptureTransparent)
+                if (result.WindowHandle != 0 && taskSettings.CaptureSettings.CaptureTransparent)
                 {
                     output = await CaptureWindowTransparentAsync(taskSettings, result);
                 }
@@ -118,9 +127,9 @@ namespace ShareX
                     AllowAnnotation = false;
                 }
 
-                if (result.WindowInfo != null)
+                if (result.Window != null)
                 {
-                    metadata.UpdateInfo(result.WindowInfo);
+                    metadata.UpdateInfo(result.Window);
                 }
 
                 return metadata;
@@ -140,7 +149,7 @@ namespace ShareX
             {
                 Screenshot screenshot = TaskHelpers.GetScreenshot(taskSettings);
                 screenshot.CaptureCursor = false;
-                return screenshot.CaptureWindowTransparent(result.WindowHandle, result.Image, result.ScreenRectangle);
+                return screenshot.CaptureWindowTransparent((IntPtr)result.WindowHandle, result.Image, result.ScreenRectangle);
             }
             catch (Exception e)
             {

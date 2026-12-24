@@ -55,6 +55,7 @@ public sealed class RegionSelectionOverlay : Control
     private bool _showHoverWithSelection;
     private bool _showCenterCrosshair;
     private bool _showCursorCrosshair;
+    private bool _showKeyboardCursor;
     private Point _cursorPosition;
     private byte _dimAlpha = 51;
     private IBrush _dimBrush = new SolidColorBrush(Color.FromArgb(51, 0, 0, 0));
@@ -170,6 +171,19 @@ public sealed class RegionSelectionOverlay : Control
         }
     }
 
+    internal bool ShowKeyboardCursor
+    {
+        get => _showKeyboardCursor;
+        set
+        {
+            if (_showKeyboardCursor != value)
+            {
+                _showKeyboardCursor = value;
+                InvalidateVisual();
+            }
+        }
+    }
+
     public Point CursorPosition
     {
         get => _cursorPosition;
@@ -178,7 +192,7 @@ public sealed class RegionSelectionOverlay : Control
             if (_cursorPosition != value)
             {
                 _cursorPosition = value;
-                if (ShowCursorCrosshair)
+                if (ShowCursorCrosshair || ShowKeyboardCursor)
                 {
                     InvalidateVisual();
                 }
@@ -347,6 +361,13 @@ public sealed class RegionSelectionOverlay : Control
         if (ShowCursorCrosshair)
         {
             DrawCursorCrosshair(context, surface);
+        }
+        if (ShowKeyboardCursor)
+        {
+            int x = (int)Math.Round(CursorPosition.X);
+            int y = (int)Math.Round(CursorPosition.Y);
+            DrawPixelCross(context, _haloBrush, x - 1, y - 1);
+            DrawPixelCross(context, AccentBrush, x, y);
         }
     }
 

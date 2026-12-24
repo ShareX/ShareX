@@ -26,6 +26,9 @@
 using Avalonia.Threading;
 using ShareX.AvaloniaUI.Integration;
 
+using ShareX.HelpersLib;
+using ShareX.Platform;
+
 namespace ShareX.Tools;
 
 public static class MouseHighlighterManager
@@ -35,6 +38,16 @@ public static class MouseHighlighterManager
     private static RecordingSession? _recordingSession;
     private static MouseHighlighterWindow? _settingsWindow;
     private static volatile bool _shutdown;
+
+    /// <summary>Highlighting needs the mouse from every application and a click through overlay; Wayland allows neither.</summary>
+    public static FeatureSupport Support
+    {
+        get
+        {
+            FeatureSupport hook = PlatformServices.Current.Input.MouseHookSupport;
+            return hook.IsSupported ? PlatformServices.Current.Windows.OverlaySupport : hook;
+        }
+    }
 
     public static bool IsManuallyActive => _manualOptions != null;
     public static bool IsRecordingActive => _recordingSession != null;
@@ -72,9 +85,25 @@ public static class MouseHighlighterManager
         });
     }
 
-    public static void ActivateOnStartup(MouseHighlighterOptions options)
+    /// <summary>
+    /// Starts highlighting when the saved settings ask for it and this desktop supports it. On a desktop that does not (Wayland),
+    /// the saved flag is kept for when the settings are used on a supported one, and only the reason is logged.
+    /// </summary>
+    public static void ActivateOnStartup(MouseHighlighterOptions options) => ActivateOnStartup(options, () => Support, Toggle);
+
+    internal static bool ActivateOnStartup(MouseHighlighterOptions options, Func<FeatureSupport> support, Action<MouseHighlighterOptions> toggle)
     {
-        if (options.AutoActivate) Toggle(options);
+        if (!options.AutoActivate) return false;
+
+        FeatureSupport current = support();
+        if (!current.IsSupported)
+        {
+            DebugHelper.WriteLine("Mouse highlighter not started at startup: " + current.Reason);
+            return false;
+        }
+
+        toggle(options);
+        return true;
     }
 
     internal static void SetManualActive(bool active, MouseHighlighterOptions options)
@@ -106,6 +135,14 @@ public static class MouseHighlighterManager
     public static async Task<IDisposable> BeginRecordingAsync(MouseHighlighterOptions options)
     {
         AvaloniaBootstrapper.EnsureInitialized();
+
+        if (!Support.IsSupported)
+        {
+            // Record without highlighting rather than not at all.
+            DebugHelper.WriteLine("Mouse highlighter: " + Support.Reason);
+            return new NoHighlight();
+        }
+
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (_shutdown) throw new InvalidOperationException("ShareX is closing.");
@@ -167,6 +204,13 @@ public static class MouseHighlighterManager
             _service.UpdateOptions(options);
         }
         StateChanged?.Invoke();
+    }
+
+    private sealed class NoHighlight : IDisposable
+    {
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class RecordingSession(MouseHighlighterOptions options) : IDisposable

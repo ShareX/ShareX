@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -13,11 +14,7 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
     <PackageReference Include="SkiaSharp" />
-    <PackageReference Include="Vortice.Direct3D11" />
-    <PackageReference Include="Vortice.DXGI" VersionOverride="3.8.3" />
-    <PackageReference Include="Vortice.MediaFoundation" />
   </ItemGroup>
 
   <ItemGroup>
@@ -29,6 +26,7 @@
   <ItemGroup>
     <Using Include="ShareX.AvaloniaUI.Imaging" />
     <Using Include="ShareX.Tools.Infrastructure" />
+    <InternalsVisibleTo Include="ShareX.Tools.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,5 +43,12 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Strings.resx</DependentUpon>
     </Compile>
+  </ItemGroup>
+  <!-- DirectML (GPU) in the Windows build; the CPU runtime with Linux and macOS natives elsewhere. Both share the managed API. -->
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
+  </ItemGroup>
+  <ItemGroup Condition="!$(RuntimeIdentifier.StartsWith('win'))">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
   </ItemGroup>
 </Project>

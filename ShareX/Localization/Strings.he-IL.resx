@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>סובב תמונות לפי כיוון EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>הפעל את ShareX בעת הכניסה למערכת</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>שמירה</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>הצג עמודות</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>הצג "ערוך באמצעות ShareX" בתפריט ההקשר של מנהל הקבצים</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>הצג את כפתור "ערוך בעורך התמונה של ShareX" בתפריט ההקשר של סייר הקבצים</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>הצג סמל מגש</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>הצג "העלה באמצעות ShareX" בתפריט ההקשר של מנהל הקבצים</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>הצג את כפתור "העלה עם ShareX" בתפריט ההקשר של סייר הקבצים</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>הרחב אוטומטית את תפריט הלכידה</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>מגש המערכת אינו מספק אירועי לחיצה באמצעות הכפתור האמצעי.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>התעלם מאימוג׳י בעת קידוד URL</value>
@@ -2302,6 +2314,21 @@
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>מתחילים</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>בחרו כיצד היישום ייראה וירגיש.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>התאימו את ShareX לטעמכם</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>קוד פתוח • נבנה עבור Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>קוד פתוח • נבנה עבור Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>קוד פתוח • נבנה עבור macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>ניתן לשנות אפשרויות אלה בכל עת בהגדרות היישום.</value>
   </data>
@@ -2491,6 +2518,9 @@
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>לכידת אזור הלקוח בלכידות חלון</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>אפשרות לכידה זו אינה זמינה בסביבת שולחן עבודה זו.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>העלאת לכידה או לוח:</value>
@@ -3145,6 +3175,9 @@
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>מגבלת גודל (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>צלילים אינם זמינים בסביבת שולחן העבודה הזו.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>צלילים</value>

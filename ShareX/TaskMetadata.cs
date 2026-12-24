@@ -72,12 +72,21 @@ namespace ShareX
             Image = image;
         }
 
-        public void UpdateInfo(WindowInfo windowInfo)
+        public void UpdateInfo(ShareX.Platform.WindowDetails window)
         {
-            if (windowInfo != null)
+            if (window != null)
             {
-                WindowTitle = windowInfo.Text;
-                ProcessName = windowInfo.ProcessName;
+                WindowTitle = window.Title;
+                ProcessName = window.ProcessName;
+            }
+        }
+
+        public void UpdateInfo(ShareX.Platform.PlatformWindow window)
+        {
+            if (window != null)
+            {
+                WindowTitle = window.Title;
+                ProcessName = window.ProcessName;
             }
         }
 

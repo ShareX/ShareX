@@ -25,6 +25,7 @@
 
 using Avalonia.Threading;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,6 +42,7 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
     public event EventHandler StateChanged;
 
     public bool AreHotkeysDisabled => InvokeOnMainThread(() => ApplicationState.Settings.DisableHotkeys);
+    public FeatureSupport HotkeySupport => PlatformServices.Current.Hotkeys.Support;
 
     public HotkeySettingsAvaloniaService(HotkeyManager manager, Action closed)
     {
@@ -127,7 +129,20 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
     public void SetTask(HotkeySettingsItem item, int taskValue)
     {
         HotkeySettings settings = GetSettings(item);
-        InvokeOnMainThread(() => settings.TaskSettings.Job = (HotkeyType)taskValue);
+        InvokeOnMainThread(() =>
+        {
+            HotkeyType newJob = (HotkeyType)taskValue;
+            if (settings.TaskSettings.Job == newJob)
+            {
+                return;
+            }
+
+            settings.TaskSettings.Job = newJob;
+            if (settings.HotkeyInfo.IsValidHotkey || settings.HotkeyInfo.Status == HotkeyStatus.Registered)
+            {
+                RegisterAndRetry(settings);
+            }
+        });
     }
 
     public void EditTask(HotkeySettingsItem item)
@@ -171,6 +186,13 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
             {
                 settings.HotkeyInfo.Hotkey = InputKey.None;
                 settings.HotkeyInfo.Win = false;
+                RegisterAndRetry(settings);
+                return;
+            }
+
+            if (settings.HotkeyInfo.IsValidHotkey && settings.TaskSettings.Job != HotkeyType.None && settings.HotkeyInfo.Status == HotkeyStatus.Registered)
+            {
+                return;
             }
 
             RegisterAndRetry(settings);
@@ -209,7 +231,13 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
 
     public void EnableHotkeys()
     {
-        InvokeOnMainThread(() => TaskHelpers.ToggleHotkeys(false));
+        InvokeOnMainThread(() =>
+        {
+            if (HotkeySupport.IsSupported)
+            {
+                TaskHelpers.ToggleHotkeys(false);
+            }
+        });
     }
 
     private HotkeySettingsItem CreateItem(HotkeySettings settings)
@@ -245,6 +273,8 @@ internal sealed class HotkeySettingsAvaloniaService : IHotkeySettingsService
             nameof(Avalonia.Input.Key.PageUp) => InputKey.PageUp,
             nameof(Avalonia.Input.Key.PageDown) => InputKey.PageDown,
             nameof(Avalonia.Input.Key.PrintScreen) => InputKey.PrintScreen,
+            // Avalonia reports the Print Screen key as Print on X11 and XWayland.
+            nameof(Avalonia.Input.Key.Print) => InputKey.PrintScreen,
             _ when Enum.TryParse(gesture.KeyName, true, out InputKey parsed) => parsed,
             _ => InputKey.None
         };

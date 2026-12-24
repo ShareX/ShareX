@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Для цього фрагмента потрібні попередні кадри, тому його неможливо зберегти без втрат. Виберіть режим обрізання «Перекодування» та збережіть знову.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Обробка на GPU недоступна в цій системі. Використовуйте автоматичну обробку або CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Тло видалено за {0} мс.</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Ширина: {2}  Висота: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Це налаштування недоступне для вибраного вікна.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Вікно без заголовка</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Підсвічування миші</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>У цьому середовищі стільниці підсвічування миші недоступне.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Тінь вікна</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Захоплення області недоступне в цьому середовищі стільниці.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Буфер обміну не містить зображення.</value>

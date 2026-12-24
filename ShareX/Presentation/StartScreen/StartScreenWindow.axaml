@@ -386,6 +386,7 @@
                                               OffContent=""
                                               VerticalAlignment="Center"
                                               IsEnabled="{Binding StartWithWindowsEnabled}"
+                                              ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding StartupUnsupportedReason}"
                                               IsChecked="{Binding StartWithWindows, Mode=TwoWay}"/>
                             </Grid>
                         </StackPanel>

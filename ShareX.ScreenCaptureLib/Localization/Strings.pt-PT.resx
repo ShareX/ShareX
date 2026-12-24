@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AutoCaptureWindow_CaptureUnavailable" xml:space="preserve">
+    <value>A captura de ecrã não está disponível neste ambiente de trabalho.</value>
+  </data>
   <data name="BaseRegionForm_InitializeComponent_Region_capture" xml:space="preserve">
     <value>Captura de região</value>
   </data>
@@ -361,6 +364,9 @@
   <data name="FFmpegOptionsWindow_Quality" xml:space="preserve">
     <value>Qualidade</value>
   </data>
+  <data name="FFmpegOptionsWindow_RecordingUnavailable" xml:space="preserve">
+    <value>A gravação do ecrã não está disponível neste ambiente de trabalho.</value>
+  </data>
   <data name="FFmpegOptionsWindow_Refresh_devices" xml:space="preserve">
     <value>Atualizar dispositivos</value>
   </data>
@@ -561,6 +567,9 @@
   </data>
   <data name="ScrollingCaptureWindow_Title" xml:space="preserve">
     <value>ShareX - Captura com deslocamento</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Unavailable" xml:space="preserve">
+    <value>A captura com deslocamento com estas opções não está disponível neste ambiente de trabalho.</value>
   </data>
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>Carregar / Guardar</value>

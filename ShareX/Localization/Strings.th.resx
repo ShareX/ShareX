@@ -670,6 +670,9 @@
   <data name="ApplicationSettingsWindow_RotateImageByExifOrientationData" xml:space="preserve">
     <value>หมุนรูปภาพตามข้อมูลการวางแนว EXIF</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>เรียกใช้ ShareX เมื่อฉันเข้าสู่ระบบ</value>
+  </data>
   <data name="ApplicationSettingsWindow_Save" xml:space="preserve">
     <value>บันทึก</value>
   </data>
@@ -705,6 +708,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowColumns" xml:space="preserve">
     <value>แสดงคอลัมน์</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>แสดง "แก้ไขด้วย ShareX" ในเมนูบริบทของตัวจัดการไฟล์</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>แสดงปุ่ม "แก้ไขในตัวแก้ไขรูปภาพ ShareX" ในเมนูบริบทของ Windows Explorer</value>
@@ -744,6 +750,9 @@
   </data>
   <data name="ApplicationSettingsWindow_ShowTrayIcon" xml:space="preserve">
     <value>แสดง ไอคอนถาดระบบ</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>แสดง "อัปโหลดด้วย ShareX" ในเมนูบริบทของตัวจัดการไฟล์</value>
   </data>
   <data name="ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu" xml:space="preserve">
     <value>แสดงปุ่ม "อัปโหลดด้วย ShareX" ในเมนูบริบทของ Windows Explorer</value>
@@ -831,6 +840,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>โดยอัตโนมัติ ขยาย จับภาพ เมนู</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>ถาดระบบบนเดสก์ท็อปไม่รองรับเหตุการณ์คลิกปุ่มเมาส์กลาง</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>ละเว้นอีโมจิเมื่อเข้ารหัส URL</value>
@@ -2302,6 +2314,21 @@
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>เริ่มต้นใช้งาน</value>
   </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>เลือกรูปลักษณ์และความรู้สึกของแอป</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>ปรับ ShareX ให้เป็นแบบคุณ</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>โอเพนซอร์ส • สร้างขึ้นสำหรับ Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>โอเพนซอร์ส • สร้างขึ้นสำหรับ Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>โอเพนซอร์ส • สร้างขึ้นสำหรับ macOS</value>
+  </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>คุณสามารถเปลี่ยนตัวเลือกเหล่านี้ได้ทุกเมื่อในการตั้งค่าแอปพลิเคชัน</value>
   </data>
@@ -2491,6 +2518,9 @@
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>จับภาพพื้นที่ไคลเอ็นต์สำหรับการจับภาพหน้าต่าง</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>ตัวเลือกการจับภาพนี้ไม่พร้อมใช้งานในสภาพแวดล้อมเดสก์ท็อปนี้</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>จับภาพ หรือ การอัปโหลดคลิปบอร์ด:</value>
@@ -3145,6 +3175,9 @@
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>ขนาด ขีดจำกัด (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>ไม่สามารถใช้เสียงในสภาพแวดล้อมเดสก์ท็อปนี้ได้</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>เสียง</value>

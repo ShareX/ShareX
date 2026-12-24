@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>이 구간에는 이전 프레임이 필요하므로 무손실로 저장할 수 없습니다. 자르기 모드에서 재인코딩을 선택한 후 다시 저장하세요.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>이 시스템에서는 GPU 처리를 사용할 수 없습니다. 자동 또는 CPU 처리를 사용하세요.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>{0}ms 만에 배경을 제거했습니다.</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  너비: {2}  높이: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>선택한 창에서는 이 설정을 사용할 수 없습니다.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>제목 없는 창</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>마우스 클릭 강조 표시</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>이 데스크톱에서는 마우스 강조 표시를 사용할 수 없습니다.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>창 그림자</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>이 데스크톱 환경에서는 영역 캡처를 사용할 수 없습니다.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>클립보드에 이미지가 없습니다.</value>

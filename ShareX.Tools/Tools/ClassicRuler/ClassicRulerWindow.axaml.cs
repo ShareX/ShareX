@@ -33,8 +33,10 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Tools.Controls;
 using SkiaSharp;
+using System.Threading.Tasks;
 using DrawingPoint = System.Drawing.Point;
 using DrawingRectangle = System.Drawing.Rectangle;
 
@@ -93,7 +95,11 @@ public partial class ClassicRulerWindow : Window
         int bottom = screens.Max(screen => screen.Bounds.Bottom);
         _screenBounds = new PixelRect(left, top, right - left, bottom - top);
 
-        using (SKBitmap capture = WindowsImageInterop.Capture(new DrawingRectangle(left, top, _screenBounds.Width, _screenBounds.Height)))
+        // The platform capture is asynchronous (a portal on Wayland), so it runs off the UI thread to avoid a deadlock while the
+        // window waits for the frozen screen.
+        ScreenCaptureResult result = Task.Run(() => PlatformServices.Current.ScreenCapture.CaptureAsync(
+            ScreenCaptureRequest.ForRegion(new PlatformRectangle(left, top, _screenBounds.Width, _screenBounds.Height)))).GetAwaiter().GetResult();
+        using (SKBitmap capture = PlatformImageConverter.ToSKBitmap(result))
         {
             _screenshot = BitmapConversionHelpers.ToAvaloniBitmap(capture);
         }

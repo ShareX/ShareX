@@ -572,6 +572,18 @@
   <data name="ApplicationSettingsWindow_Integration" xml:space="preserve">
     <value>Integration</value>
   </data>
+  <data name="ApplicationSettingsWindow_RunAtSignIn" xml:space="preserve">
+    <value>Run ShareX when I sign in</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowUploadInFileManager" xml:space="preserve">
+    <value>Show "Upload with ShareX" in the file manager's context menu</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowEditInFileManager" xml:space="preserve">
+    <value>Show "Edit with ShareX" in the file manager's context menu</value>
+  </data>
+  <data name="ApplicationSettingsWindow_ShowPhotoEditorInFileManager" xml:space="preserve">
+    <value>Show "Edit with ShareX Photo editor" in the file manager's context menu</value>
+  </data>
   <data name="ApplicationSettingsWindow_LanguageLabel" xml:space="preserve">
     <value>Language:</value>
   </data>
@@ -832,6 +844,9 @@
   </data>
   <data name="ApplicationSettingsWindow_TrayAutoExpandCaptureMenu" xml:space="preserve">
     <value>Automatically expand the capture menu</value>
+  </data>
+  <data name="ApplicationSettingsWindow_TrayMiddleClickUnavailable" xml:space="preserve">
+    <value>The desktop tray does not expose middle-click events.</value>
   </data>
   <data name="ApplicationSettingsWindow_URLEncodeIgnoreEmoji" xml:space="preserve">
     <value>Ignore emoji when URL encoding</value>
@@ -2263,6 +2278,9 @@ Please run ShareX as administrator to change personal folder path.</value>
   <data name="ScreenRecorderBar_Volume" xml:space="preserve">
     <value>Recording volume (%)</value>
   </data>
+  <data name="ScreenCaptureFailed" xml:space="preserve">
+    <value>Screen capture failed</value>
+  </data>
   <data name="ScreenshotDelay0S" xml:space="preserve">
     <value>Screenshot delay: {0}s</value>
   </data>
@@ -2308,6 +2326,21 @@ Do you want to abort the active screen recording?</value>
   </data>
   <data name="StartScreen_GetStarted" xml:space="preserve">
     <value>Get started</value>
+  </data>
+  <data name="StartScreen_PersonalizeSubtitle" xml:space="preserve">
+    <value>Choose how the app should look and feel.</value>
+  </data>
+  <data name="StartScreen_PersonalizeTitle" xml:space="preserve">
+    <value>Make ShareX yours</value>
+  </data>
+  <data name="StartScreen_PlatformNote" xml:space="preserve">
+    <value>Open source • Built for Windows</value>
+  </data>
+  <data name="StartScreen_PlatformNoteLinux" xml:space="preserve">
+    <value>Open source • Built for Linux</value>
+  </data>
+  <data name="StartScreen_PlatformNoteMacOS" xml:space="preserve">
+    <value>Open source • Built for macOS</value>
   </data>
   <data name="StartScreen_SettingsNote" xml:space="preserve">
     <value>You can change these options anytime in Application settings.</value>
@@ -2498,6 +2531,9 @@ Do you want to abort the active screen recording?</value>
   </data>
   <data name="TaskSettingsWindow_CaptureClientAreaForWindowCaptures" xml:space="preserve">
     <value>Capture client area for window captures</value>
+  </data>
+  <data name="TaskSettingsWindow_CaptureOptionUnavailable" xml:space="preserve">
+    <value>This capture option is not available on this desktop.</value>
   </data>
   <data name="TaskSettingsWindow_CaptureOrClipboardUpload" xml:space="preserve">
     <value>Capture or clipboard upload:</value>
@@ -3155,6 +3191,9 @@ Do you want to abort the active screen recording?</value>
   </data>
   <data name="TaskSettingsWindow_SizeLimitKB" xml:space="preserve">
     <value>Size limit (kB):</value>
+  </data>
+  <data name="TaskSettingsWindow_SoundUnavailable" xml:space="preserve">
+    <value>Sounds are not available on this desktop.</value>
   </data>
   <data name="TaskSettingsWindow_Sounds" xml:space="preserve">
     <value>Sounds</value>

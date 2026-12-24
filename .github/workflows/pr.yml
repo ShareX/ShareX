@@ -9,8 +9,13 @@ permissions:
   contents: read
 
 jobs:
+  avalonia-packages:
+    name: Avalonia
+    uses: ./.github/workflows/avalonia-packages.yml
+
   build:
     name: Build
+    needs: avalonia-packages
     runs-on: windows-latest
 
     strategy:
@@ -36,6 +41,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Avalonia packages
+        uses: ./.github/actions/avalonia-packages
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5

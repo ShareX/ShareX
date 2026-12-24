@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Această decupare necesită cadre anterioare și nu poate fi salvată fără pierderi. Selectează modul de decupare Recodificare și salvează din nou.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Procesarea GPU nu este disponibilă pe acest sistem. Folosiți procesarea automată sau CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Fundalul a fost eliminat în {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Calea fișierului: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Lățime: {2}  Înălțime: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Această setare nu este disponibilă pentru fereastra selectată.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Fereastră fără titlu</value>
   </data>
@@ -1522,6 +1528,9 @@ Calea fișierului: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Evidențiator mouse-ului</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Evidențierea mouse-ului nu este disponibilă în acest mediu desktop.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Calea fișierului: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Umbra ferestrei</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Capturarea unei regiuni nu este disponibilă în acest mediu desktop.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Clipboardul nu conține o imagine.</value>

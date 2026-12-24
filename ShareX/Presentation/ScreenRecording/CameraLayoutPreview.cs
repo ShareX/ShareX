@@ -28,8 +28,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using ShareX.Platform;
 using ShareX.AvaloniaUI.Theming;
-using ShareX.ScreenRecordingLib;
 using System;
 using DrawingRectangle = System.Drawing.Rectangle;
 

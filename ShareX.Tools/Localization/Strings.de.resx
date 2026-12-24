@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Dieser Ausschnitt benötigt frühere Einzelbilder und kann nicht verlustfrei gespeichert werden. Wählen Sie den Schnittmodus „Neu kodieren“ und speichern Sie erneut.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>GPU-Verarbeitung ist auf diesem System nicht verfügbar. Verwenden Sie die automatische Verarbeitung oder die CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Hintergrund in {0} ms entfernt.</value>
   </data>
@@ -1208,6 +1211,9 @@ Dateipfad: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Breite: {2}  Höhe: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Diese Einstellung ist für das ausgewählte Fenster nicht verfügbar.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Unbenanntes Fenster</value>
   </data>
@@ -1522,6 +1528,9 @@ Dateipfad: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Mausklick-Hervorhebung</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Die Maushervorhebung ist in dieser Desktop-Umgebung nicht verfügbar.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Dateipfad: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Fensterschatten</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>In dieser Desktop-Umgebung ist keine Bereichsaufnahme verfügbar.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Die Zwischenablage enthält kein Bild.</value>

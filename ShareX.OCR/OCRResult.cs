@@ -62,6 +62,15 @@ public sealed class OCRResult
         Lines = GroupLines(regions);
     }
 
+    private OCRResult(IReadOnlyList<string> lines)
+    {
+        Regions = [];
+        Lines = lines.Select(line => new OCRTextLine(line, default, 0, false)).ToList();
+    }
+
+    // Text from an engine that does not report where it found it.
+    public static OCRResult FromLines(IReadOnlyList<string> lines) => new(lines);
+
     // Lines are joined with a new line, and with an empty line between paragraphs when separateParagraphs is set.
     public string GetText(bool singleLine = false, bool separateParagraphs = true)
     {

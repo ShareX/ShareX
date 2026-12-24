@@ -25,13 +25,14 @@
 
 #nullable enable
 
+using ShareX.AvaloniaUI.Windows;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
-using System.Runtime.InteropServices;
 using DrawingRectangle = System.Drawing.Rectangle;
 
 namespace ShareX.ScreenCaptureLib;
@@ -39,12 +40,12 @@ namespace ShareX.ScreenCaptureLib;
 public partial class ScrollingCaptureRegionWindow : Window
 {
     private const int BorderPixels = 1;
-    private const int RegionDiff = 4;
 
     private readonly int _frameWidth;
     private readonly int _frameHeight;
     private readonly PixelPoint _initialPosition;
     private double _windowScaling = 1;
+    private bool _closed;
 
     public ScrollingCaptureRegionWindow()
         : this(new DrawingRectangle(0, 0, 640, 420))
@@ -64,6 +65,8 @@ public partial class ScrollingCaptureRegionWindow : Window
         ConfigureGeometry(1);
 
         Opened += OnOpened;
+        ScalingChanged += OnScalingChanged;
+        Closed += (_, _) => _closed = true;
     }
 
     private void InitializeComponent()
@@ -73,6 +76,7 @@ public partial class ScrollingCaptureRegionWindow : Window
 
     private void OnOpened(object? sender, EventArgs e)
     {
+        if (_closed) return;
         ConfigureGeometry(GetScreenScaling());
         Helpers.EnsureWindowPosition(this, _initialPosition.X, _initialPosition.Y);
         ApplyClickThroughToolWindowStyle();
@@ -82,76 +86,38 @@ public partial class ScrollingCaptureRegionWindow : Window
 
     private void ConfigureGeometry(double scaling)
     {
-        _windowScaling = Math.Max(0.5, scaling);
-        Width = _frameWidth / _windowScaling;
-        Height = _frameHeight / _windowScaling;
+        if (_closed) return;
+        _windowScaling = FrameWindowShape.NormalizeScaling(scaling);
+        var size = FrameWindowShape.GetLogicalSize(_frameWidth, _frameHeight, _windowScaling);
+        Width = size.Width;
+        Height = size.Height;
     }
 
+    private void OnScalingChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        ConfigureGeometry(GetScreenScaling());
+        Dispatcher.UIThread.Post(ApplyNativeFrameRegion, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// The scale of the screen the frame starts on (ShareX #8894), in window position units: device pixels per point on Windows
+    /// and Linux, 1 on macOS where windows are placed in points.
+    /// </summary>
     private double GetScreenScaling()
     {
-        return Screens.ScreenFromPoint(_initialPosition)?.Scaling ?? Screens.Primary?.Scaling ?? 1;
+        double scaling = Screens.ScreenFromPoint(_initialPosition)?.Scaling ?? Screens.Primary?.Scaling ?? 1;
+        return WindowScaling.GetPositionScaling(scaling);
     }
 
     private void ApplyClickThroughToolWindowStyle()
     {
-        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        WindowInfo info = new(handle);
-        info.ExStyle |= WindowStyles.WS_EX_TRANSPARENT | WindowStyles.WS_EX_TOOLWINDOW;
+        FrameWindowShape.SetOverlayStyle(this, clickThrough: true);
     }
 
     private void ApplyNativeFrameRegion()
     {
-        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        IntPtr frameRegion = CreateRectRgn(0, 0, _frameWidth, _frameHeight);
-        IntPtr apertureRegion = CreateRectRgn(
-            BorderPixels,
-            BorderPixels,
-            _frameWidth - BorderPixels,
-            _frameHeight - BorderPixels);
-
-        if (frameRegion == IntPtr.Zero || apertureRegion == IntPtr.Zero)
-        {
-            DeleteRegion(frameRegion);
-            DeleteRegion(apertureRegion);
-            return;
-        }
-
-        CombineRgn(frameRegion, frameRegion, apertureRegion, RegionDiff);
-        DeleteObject(apertureRegion);
-
-        if (SetWindowRgn(handle, frameRegion, true) == 0)
-        {
-            DeleteObject(frameRegion);
-        }
+        if (_closed) return;
+        FrameWindowShape.Apply(this, FrameWindowShape.Create(new PlatformRectangle(0, 0, _frameWidth, _frameHeight), BorderPixels));
     }
-
-    private static void DeleteRegion(IntPtr region)
-    {
-        if (region != IntPtr.Zero)
-        {
-            DeleteObject(region);
-        }
-    }
-
-    [DllImport("gdi32.dll")]
-    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-
-    [DllImport("gdi32.dll")]
-    private static extern int CombineRgn(IntPtr destination, IntPtr source1, IntPtr source2, int combineMode);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr handle);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowRgn(IntPtr windowHandle, IntPtr regionHandle, bool redraw);
 }

@@ -39,11 +39,6 @@ namespace ShareX
         // Gives the compositor a frame to remove the selection window before the screen is captured.
         private const int CaptureDelay = 50;
 
-        protected override TaskMetadata Execute(TaskSettings taskSettings)
-        {
-            return null;
-        }
-
         protected override async Task<TaskMetadata> ExecuteAsync(TaskSettings taskSettings)
         {
             bool activeMonitorMode = taskSettings.CaptureSettings.RegionCaptureOptions.ActiveMonitorMode;
@@ -61,7 +56,7 @@ namespace ShareX
             await Task.Delay(CaptureDelay);
 
             TaskMetadata metadata = CreateMetadata(rect);
-            metadata.Image = TaskHelpers.GetScreenshot(taskSettings).CaptureRectangle(rect);
+            metadata.Image = await TaskHelpers.GetScreenshot(taskSettings).CaptureRectangleAsync(rect);
             return metadata;
         }
     }

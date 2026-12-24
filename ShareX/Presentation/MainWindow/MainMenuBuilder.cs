@@ -28,6 +28,7 @@
 using ShareX.HelpersLib;
 using ShareX.Icons;
 using ShareX.Localization;
+using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
 using ShareX.UploadersLib;
 using System;
@@ -36,8 +37,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Bitmap = SkiaSharp.SKBitmap;
-using ImageFormat = SkiaSharp.SKEncodedImageFormat;
 
 namespace ShareX;
 
@@ -100,7 +99,13 @@ internal sealed class MainMenuBuilder
             Item(Strings.MainMenuBuilder_HotkeySettings, AppIcons.Keyboard, () => Run(MainFormCommand.HotkeySettings)),
             Item(ApplicationState.Settings.DisableHotkeys ? Strings.MainMenuBuilder_EnableHotkeys : Strings.MainMenuBuilder_DisableHotkeys,
                 ApplicationState.Settings.DisableHotkeys ? AppIcons.Keyboard : AppIcons.KeyboardOff,
-                () => TaskHelpers.ToggleHotkeys()),
+                () =>
+                {
+                    if (TaskFeatureSupport.Get(HotkeyType.DisableHotkeys).IsSupported)
+                    {
+                        TaskHelpers.ToggleHotkeys();
+                    }
+                }, support: TaskFeatureSupport.Get(HotkeyType.DisableHotkeys)),
             Item(Strings.MainMenuBuilder_DestinationSettings, AppIcons.DestinationSettings, () => Run(MainFormCommand.DestinationSettings), uploadsEnabled),
             Item(Strings.MainMenuBuilder_CustomUploaderSettings, AppIcons.CustomUploaderSettings, () => Run(MainFormCommand.CustomUploaderSettings), uploadsEnabled),
             MainMenuEntry.Separator(),
@@ -108,7 +113,8 @@ internal sealed class MainMenuBuilder
             Item(Strings.MainMenuBuilder_History, AppIcons.History, () => Run(MainFormCommand.History)),
             Item(Strings.MainMenuBuilder_ImageHistory, AppIcons.ImageHistory, () => Run(MainFormCommand.ImageHistory)),
             MainMenuEntry.Separator(),
-            Item(Strings.MainMenuBuilder_RestartAsAdministrator, AppIcons.RestartAsAdmin, () => ApplicationLifecycle.Restart(true)),
+            Item(Strings.MainMenuBuilder_RestartAsAdministrator, AppIcons.RestartAsAdmin, () => ApplicationLifecycle.Restart(true),
+                PlatformServices.Current.SystemInfo.CanRestartElevated),
             Parent(Strings.MainMenuBuilder_RecentItems, AppIcons.RecentItems, BuildRecentItemsMenu,
                 ApplicationState.Settings.RecentTasksSave && ApplicationState.Settings.RecentTasksShowInTrayMenu && TaskManager.RecentManager.Tasks.Count > 0),
             Item(Strings.MainMenuBuilder_ActionsToolbar, AppIcons.Toolbar, () => TaskHelpers.ToggleActionsToolbar()),
@@ -122,20 +128,25 @@ internal sealed class MainMenuBuilder
     private IReadOnlyList<MainMenuEntry> BuildCaptureMenu()
     {
         bool autoHide = !_trayMenu;
+        FeatureSupport windowSupport = TaskFeatureSupport.Get(HotkeyType.CustomWindow);
+        FeatureSupport captureSupport = PlatformServices.Current.ScreenCapture.Support;
+        FeatureSupport recordingSupport = TaskFeatureSupport.Get(HotkeyType.ScreenRecorder);
         return new List<MainMenuEntry>
         {
-            Item(Strings.MainMenuBuilder_Fullscreen, AppIcons.Fullscreen, () => new CaptureFullscreen().Capture(autoHide)),
-            Parent(Strings.MainMenuBuilder_Window, AppIcons.Window, BuildWindowMenu),
-            Parent(Strings.MainMenuBuilder_Monitor, AppIcons.Monitor, BuildMonitorMenu),
-            Item(Strings.MainMenuBuilder_Region, AppIcons.Region, () => new CaptureRegion().Capture(autoHide)),
-            Item(Strings.MainMenuBuilder_RegionTransparent, AppIcons.RegionTransparent, () => new CaptureRegionTransparent().Capture(autoHide)),
-            Item(Strings.MainMenuBuilder_LastRegion, AppIcons.LastRegion, () => new CaptureLastRegion().Capture(autoHide)),
+            Item(Strings.MainMenuBuilder_Fullscreen, AppIcons.Fullscreen, () => new CaptureFullscreen().Capture(autoHide), support: captureSupport),
+            new MainMenuEntry(Strings.MainMenuBuilder_Window, AppIcons.Window, createChildren: BuildWindowMenu,
+                isEnabled: windowSupport.IsSupported, toolTip: windowSupport.Reason),
+            Parent(Strings.MainMenuBuilder_Monitor, AppIcons.Monitor, BuildMonitorMenu, support: captureSupport),
+            Item(Strings.MainMenuBuilder_Region, AppIcons.Region, () => new CaptureRegion().Capture(autoHide), support: captureSupport),
+            Item(Strings.MainMenuBuilder_RegionTransparent, AppIcons.RegionTransparent, () => new CaptureRegionTransparent().Capture(autoHide), support: captureSupport),
+            Item(Strings.MainMenuBuilder_LastRegion, AppIcons.LastRegion, () => new CaptureLastRegion().Capture(autoHide), support: captureSupport),
             Item(Strings.MainMenuBuilder_ScreenRecording, AppIcons.ScreenRecording,
-                () => TaskHelpers.StartScreenRecording(ScreenRecordOutput.FFmpeg, ScreenRecordStartMethod.Region)),
+                () => TaskHelpers.StartScreenRecording(ScreenRecordOutput.FFmpeg, ScreenRecordStartMethod.Region), support: recordingSupport),
             Item(Strings.MainMenuBuilder_ScreenRecordingGif, AppIcons.Film,
-                () => TaskHelpers.StartScreenRecording(ScreenRecordOutput.GIF, ScreenRecordStartMethod.Region)),
-            Item(Strings.MainMenuBuilder_ScrollingCapture, AppIcons.ScrollingCapture, async () => await TaskHelpers.OpenScrollingCapture()),
-            Item(Strings.MainMenuBuilder_AutoCapture, AppIcons.AutoCapture, () => TaskHelpers.OpenAutoCapture()),
+                () => TaskHelpers.StartScreenRecording(ScreenRecordOutput.GIF, ScreenRecordStartMethod.Region), support: recordingSupport),
+            Item(Strings.MainMenuBuilder_ScrollingCapture, AppIcons.ScrollingCapture, async () => await TaskHelpers.OpenScrollingCapture(),
+                support: TaskFeatureSupport.Get(HotkeyType.ScrollingCapture)),
+            Item(Strings.MainMenuBuilder_AutoCapture, AppIcons.AutoCapture, () => TaskHelpers.OpenAutoCapture(), support: captureSupport),
             MainMenuEntry.Separator(),
             new MainMenuEntry(Strings.MainMenuBuilder_ShowCursor, AppIcons.Pointer,
                 () => ApplicationState.DefaultTaskSettings.CaptureSettings.ShowCursor = !ApplicationState.DefaultTaskSettings.CaptureSettings.ShowCursor,
@@ -152,12 +163,12 @@ internal sealed class MainMenuBuilder
 
         try
         {
-            foreach (WindowInfo window in new WindowsList().GetVisibleWindowsList())
+            foreach (PlatformWindow window in PlatformServices.Current.Windows.GetWindows())
             {
-                WindowInfo selectedWindow = window;
-                string title = selectedWindow.Text.Truncate(50, "...");
+                PlatformWindow selectedWindow = window;
+                string title = selectedWindow.Title.Truncate(50, "...");
                 items.Add(Item(title, string.Empty,
-                    () => new CaptureWindow(selectedWindow.Handle).Capture(!_trayMenu),
+                    () => new CaptureWindow(new IntPtr(selectedWindow.Handle)).Capture(!_trayMenu),
                     bitmapIcon: GetWindowIcon(selectedWindow)));
             }
         }
@@ -174,18 +185,17 @@ internal sealed class MainMenuBuilder
         return items;
     }
 
-    private static byte[]? GetWindowIcon(WindowInfo window)
+    private static byte[]? GetWindowIcon(PlatformWindow window)
     {
-        using Icon? icon = window.Icon;
-        if (icon == null)
+        try
         {
+            return PlatformServices.Current.WindowManagement.GetIcon(window.Handle);
+        }
+        catch (Exception e)
+        {
+            DebugHelper.WriteException(e);
             return null;
         }
-
-        using Bitmap bitmap = WindowsImageInterop.FromIcon(icon.Handle);
-        using MemoryStream stream = new();
-        bitmap.Save(stream, ImageFormat.Png);
-        return stream.ToArray();
     }
 
     private IReadOnlyList<MainMenuEntry> BuildMonitorMenu()
@@ -261,11 +271,17 @@ internal sealed class MainMenuBuilder
         new(Strings.MainMenuBuilder_ToolCategoryScreen,
         [
             Tool(nameof(Strings.MainMenuBuilder_ColorPicker), Strings.MainMenuBuilder_ColorPicker, AppIcons.Palette, () => TaskHelpers.ShowColorPickerDialog()),
-            Tool(nameof(Strings.MainMenuBuilder_Ruler), Strings.MainMenuBuilder_Ruler, AppIcons.Measure, () => TaskHelpers.OpenRuler()),
-            Tool(nameof(Strings.MainMenuBuilder_MouseHighlighter), Strings.MainMenuBuilder_MouseHighlighter, AppIcons.MouseHighlighter, () => TaskHelpers.OpenMouseHighlighter()),
+            Tool(nameof(Strings.MainMenuBuilder_Ruler), Strings.MainMenuBuilder_Ruler, AppIcons.Measure, () => TaskHelpers.OpenRuler(),
+                TaskFeatureSupport.Get(HotkeyType.Ruler)),
+            Tool(nameof(Strings.MainMenuBuilder_MouseHighlighter), Strings.MainMenuBuilder_MouseHighlighter, AppIcons.MouseHighlighter, () => TaskHelpers.OpenMouseHighlighter(),
+                TaskFeatureSupport.Get(HotkeyType.MouseHighlighter)),
             Tool(nameof(Strings.MainMenuBuilder_PinToScreenDialog), Strings.MainMenuBuilder_PinToScreenDialog, AppIcons.Pin, () => TaskHelpers.PinToScreen()),
-            Tool(nameof(Strings.MainMenuBuilder_ClassicRuler), Strings.MainMenuBuilder_ClassicRuler, AppIcons.Ruler, () => TaskHelpers.OpenClassicRuler()),
-            Tool(nameof(Strings.MainMenuBuilder_ScreenColorPicker), Strings.MainMenuBuilder_ScreenColorPicker, AppIcons.ScreenColorPicker, () => TaskHelpers.OpenScreenColorPicker())
+            Tool(nameof(Strings.MainMenuBuilder_ClassicRuler), Strings.MainMenuBuilder_ClassicRuler, AppIcons.Ruler, () => TaskHelpers.OpenClassicRuler(),
+                TaskFeatureSupport.Get(HotkeyType.ClassicRuler)),
+            Tool(nameof(Strings.MainMenuBuilder_ScreenColorPicker), Strings.MainMenuBuilder_ScreenColorPicker, AppIcons.ScreenColorPicker, () =>
+            {
+                if (TaskFeatureSupport.Get(HotkeyType.ScreenColorPicker).IsSupported) TaskHelpers.OpenScreenColorPicker();
+            }, TaskFeatureSupport.Get(HotkeyType.ScreenColorPicker))
         ]),
         new(Strings.MainMenuBuilder_ToolCategoryImages,
         [
@@ -291,10 +307,14 @@ internal sealed class MainMenuBuilder
         [
             Tool(nameof(Strings.MainMenuBuilder_AnimatedGifMaker), Strings.MainMenuBuilder_AnimatedGifMaker, AppIcons.AnimatedGifMaker, () => TaskHelpers.OpenAnimatedGifMaker()),
             Tool(nameof(Strings.MainMenuBuilder_AnimatedGifTrimmer), Strings.MainMenuBuilder_AnimatedGifTrimmer, AppIcons.ScissorsFrame, () => TaskHelpers.OpenAnimatedGifTrimmer()),
-            Tool(nameof(Strings.MainMenuBuilder_VideoConverter), Strings.MainMenuBuilder_VideoConverter, AppIcons.VideoConverter, () => TaskHelpers.OpenVideoConverter()),
-            Tool(nameof(Strings.MainMenuBuilder_VideoPlayer), Strings.MainMenuBuilder_VideoPlayer, AppIcons.CirclePlay, () => TaskHelpers.OpenVideoPlayer()),
-            Tool(nameof(Strings.MainMenuBuilder_VideoThumbnailer), Strings.MainMenuBuilder_VideoThumbnailer, AppIcons.Clapperboard, () => TaskHelpers.OpenVideoThumbnailer()),
-            Tool(nameof(Strings.MainMenuBuilder_VideoTrimmer), Strings.MainMenuBuilder_VideoTrimmer, AppIcons.Scissors, () => TaskHelpers.OpenVideoTrimmer())
+            Tool(nameof(Strings.MainMenuBuilder_VideoConverter), Strings.MainMenuBuilder_VideoConverter, AppIcons.VideoConverter,
+                () => TaskHelpers.OpenVideoConverter(), TaskFeatureSupport.Get(HotkeyType.VideoConverter)),
+            Tool(nameof(Strings.MainMenuBuilder_VideoPlayer), Strings.MainMenuBuilder_VideoPlayer, AppIcons.CirclePlay,
+                () => TaskHelpers.OpenVideoPlayer(), PlatformServices.Current.VideoPlayback.Support),
+            Tool(nameof(Strings.MainMenuBuilder_VideoThumbnailer), Strings.MainMenuBuilder_VideoThumbnailer, AppIcons.Clapperboard,
+                () => TaskHelpers.OpenVideoThumbnailer(), TaskFeatureSupport.Get(HotkeyType.VideoThumbnailer)),
+            Tool(nameof(Strings.MainMenuBuilder_VideoTrimmer), Strings.MainMenuBuilder_VideoTrimmer, AppIcons.Scissors,
+                () => TaskHelpers.OpenVideoTrimmer(), TaskFeatureSupport.Get(HotkeyType.VideoTrimmer))
         ]),
         new(Strings.MainMenuBuilder_ToolCategoryData,
         [
@@ -302,15 +322,18 @@ internal sealed class MainMenuBuilder
             Tool(nameof(Strings.MainMenuBuilder_HashChecker), Strings.MainMenuBuilder_HashChecker, AppIcons.Hash, () => TaskHelpers.OpenHashCheck()),
             Tool(nameof(Strings.MainMenuBuilder_IndexFolder), Strings.MainMenuBuilder_IndexFolder, AppIcons.FolderTree, () => TaskHelpers.OpenDirectoryIndexer()),
             Tool(nameof(Strings.MainMenuBuilder_Metadata), Strings.MainMenuBuilder_Metadata, AppIcons.Tag, () => TaskHelpers.OpenMetadataWindow()),
-            Tool(nameof(Strings.MainMenuBuilder_OCR), Strings.MainMenuBuilder_OCR, AppIcons.TextRecognition, async () => await TaskHelpers.OCRImage(autoHideMainWindow: !_trayMenu)),
+            Tool(nameof(Strings.MainMenuBuilder_OCR), Strings.MainMenuBuilder_OCR, AppIcons.TextRecognition, async () => await TaskHelpers.OCRImage(autoHideMainWindow: !_trayMenu),
+                TaskFeatureSupport.Require(TaskFeatureSupport.Get(HotkeyType.OCR), PlatformServices.Current.ScreenCapture.Support)),
             Tool(nameof(Strings.MainMenuBuilder_QRCode), Strings.MainMenuBuilder_QRCode, AppIcons.QrCode, () => TaskHelpers.OpenQRCode()),
             Tool(nameof(Strings.MainMenuBuilder_RemoteStorageBrowser), Strings.MainMenuBuilder_RemoteStorageBrowser, AppIcons.RemoteStorageBrowser, () => TaskHelpers.OpenRemoteStorageBrowser())
         ]),
         new(Strings.MainMenuBuilder_ToolCategorySystem,
         [
-            Tool(nameof(Strings.MainMenuBuilder_BorderlessWindow), Strings.MainMenuBuilder_BorderlessWindow, AppIcons.BorderlessWindow, () => TaskHelpers.OpenBorderlessWindow()),
+            Tool(nameof(Strings.MainMenuBuilder_BorderlessWindow), Strings.MainMenuBuilder_BorderlessWindow, AppIcons.BorderlessWindow, () => TaskHelpers.OpenBorderlessWindow(),
+                TaskFeatureSupport.Get(HotkeyType.BorderlessWindow)),
             Tool(nameof(Strings.MainMenuBuilder_ClipboardViewer), Strings.MainMenuBuilder_ClipboardViewer, AppIcons.ClipboardViewer, () => TaskHelpers.OpenClipboardViewer()),
-            Tool(nameof(Strings.MainMenuBuilder_InspectWindow), Strings.MainMenuBuilder_InspectWindow, AppIcons.InspectWindow, () => TaskHelpers.OpenInspectWindow()),
+            Tool(nameof(Strings.MainMenuBuilder_InspectWindow), Strings.MainMenuBuilder_InspectWindow, AppIcons.InspectWindow, () => TaskHelpers.OpenInspectWindow(),
+                TaskFeatureSupport.Get(HotkeyType.InspectWindow)),
             Tool(nameof(Strings.MainMenuBuilder_MonitorTest), Strings.MainMenuBuilder_MonitorTest, AppIcons.MonitorTest, () => TaskHelpers.OpenMonitorTest()),
             Tool(nameof(Strings.MainMenuBuilder_NetworkMonitor), Strings.MainMenuBuilder_NetworkMonitor, AppIcons.Activity, () => TaskHelpers.OpenNetworkMonitor())
         ])
@@ -338,7 +361,7 @@ internal sealed class MainMenuBuilder
                 }
 
                 items.Add(Item(title, TaskHelpers.FindMenuIcon(workflow.TaskSettings.Job),
-                    async () => await TaskHelpers.ExecuteJob(workflow.TaskSettings)));
+                    async () => await TaskHelpers.ExecuteJob(workflow.TaskSettings), support: TaskFeatureSupport.Get(workflow.TaskSettings.Job, workflow.TaskSettings)));
             }
         }
 
@@ -359,15 +382,25 @@ internal sealed class MainMenuBuilder
     private IReadOnlyList<MainMenuEntry> BuildAfterCaptureMenu()
     {
         AfterCaptureTasks value = ApplicationState.DefaultTaskSettings.AfterCaptureJob;
-        return GetAfterCaptureTaskMenuOptions(!SystemOptions.DisableUpload).Select(option => new MainMenuEntry(
-            option.Header,
-            option.Icon,
-            () => ApplicationState.DefaultTaskSettings.AfterCaptureJob = ApplicationState.DefaultTaskSettings.AfterCaptureJob.Swap(option.Task),
-            createChildren: option.Task == AfterCaptureTasks.AddImageEffects ? BuildImageEffectPresetMenu : null,
-            isChecked: value.HasFlag(option.Task),
-            toggleType: MainMenuToggleType.CheckBox,
-            staysOpenOnClick: true,
-            boldWhenChecked: true)).ToArray();
+        return GetAfterCaptureTaskMenuOptions(!SystemOptions.DisableUpload).Select(option =>
+        {
+            FeatureSupport support = TaskFeatureSupport.Get(option.Task);
+            return new MainMenuEntry(
+                option.Header,
+                option.Icon,
+                () =>
+                {
+                    if (TaskFeatureSupport.Get(option.Task).IsSupported)
+                        ApplicationState.DefaultTaskSettings.AfterCaptureJob = ApplicationState.DefaultTaskSettings.AfterCaptureJob.Swap(option.Task);
+                },
+                createChildren: option.Task == AfterCaptureTasks.AddImageEffects ? BuildImageEffectPresetMenu : null,
+                isChecked: value.HasFlag(option.Task),
+                isEnabled: support.IsSupported,
+                toolTip: support.Reason,
+                toggleType: MainMenuToggleType.CheckBox,
+                staysOpenOnClick: true,
+                boldWhenChecked: true);
+        }).ToArray();
     }
 
     internal static IReadOnlyList<(AfterCaptureTasks Task, string Header, string Icon)> GetAfterCaptureTaskMenuOptions(bool includeUploadTasks = true)
@@ -602,20 +635,23 @@ internal sealed class MainMenuBuilder
 
     private static void Run(MainFormCommand command) => MainWindowIntegration.ExecuteCommand(command);
 
-    private static MainMenuEntry Item(string header, string icon, Action execute, bool isVisible = true, byte[]? bitmapIcon = null) =>
-        new(header, icon, execute, isVisible: isVisible, bitmapIcon: bitmapIcon);
+    private static MainMenuEntry Item(string header, string icon, Action execute, bool isVisible = true, byte[]? bitmapIcon = null,
+        FeatureSupport? support = null) =>
+        new(header, icon, execute, isVisible: isVisible, bitmapIcon: bitmapIcon,
+            isEnabled: support?.IsSupported ?? true, toolTip: support?.Reason);
 
-    private static MainMenuEntry Item(string header, string icon, Func<Task> execute, bool isVisible = true) =>
-        new(header, icon, execute, isVisible: isVisible);
+    private static MainMenuEntry Item(string header, string icon, Func<Task> execute, bool isVisible = true, FeatureSupport? support = null) =>
+        new(header, icon, execute, isVisible: isVisible, isEnabled: support?.IsSupported ?? true, toolTip: support?.Reason);
 
-    private static MainMenuEntry Tool(string id, string header, string icon, Action execute, string? badgeText = null) =>
-        new(header, icon, execute, id: id, badgeText: badgeText);
+    private static MainMenuEntry Tool(string id, string header, string icon, Action execute, FeatureSupport? support = null, string? badgeText = null) =>
+        new(header, icon, execute, id: id, isEnabled: support?.IsSupported ?? true, toolTip: support?.Reason, badgeText: badgeText);
 
-    private static MainMenuEntry Tool(string id, string header, string icon, Func<Task> execute) =>
-        new(header, icon, execute, id: id);
+    private static MainMenuEntry Tool(string id, string header, string icon, Func<Task> execute, FeatureSupport? support = null) =>
+        new(header, icon, execute, id: id, isEnabled: support?.IsSupported ?? true, toolTip: support?.Reason);
 
-    private static MainMenuEntry Parent(string header, string icon, Func<IReadOnlyList<MainMenuEntry>> children, bool isVisible = true) =>
-        new(header, icon, createChildren: children, isVisible: isVisible);
+    private static MainMenuEntry Parent(string header, string icon, Func<IReadOnlyList<MainMenuEntry>> children, bool isVisible = true,
+        FeatureSupport? support = null) =>
+        new(header, icon, createChildren: children, isVisible: isVisible, isEnabled: support?.IsSupported ?? true, toolTip: support?.Reason);
 
     private static MainMenuEntry CategoryParent(string header, string icon,
         Func<IReadOnlyList<MainMenuCategory>> categories, bool isVisible = true) =>

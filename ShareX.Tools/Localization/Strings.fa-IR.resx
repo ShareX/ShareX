@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>این برش به فریم‌های قبلی نیاز دارد و نمی‌توان آن را بدون افت کیفیت ذخیره کرد. حالت برش «کدگذاری مجدد» را انتخاب کنید و دوباره ذخیره کنید.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>پردازش با GPU در این سیستم در دسترس نیست. از پردازش خودکار یا پردازش با CPU استفاده کنید.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>پس‌زمینه در {0} میلی‌ثانیه حذف شد.</value>
   </data>
@@ -1208,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  عرض: {2}  ارتفاع: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>این تنظیم برای پنجرهٔ انتخاب‌شده در دسترس نیست.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>پنجره بدون عنوان</value>
   </data>
@@ -1522,6 +1528,9 @@
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>هایلایتر موس</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>برجسته‌سازی نشانگر ماوس در این محیط دسکتاپ در دسترس نیست.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>سایه پنجره</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>گرفتن تصویر از ناحیه در این محیط دسکتاپ در دسترس نیست.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>حافظه موقت تصویری ندارد.</value>

@@ -33,12 +33,13 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using ShareX.AvaloniaUI.Controls;
+using ShareX.AvaloniaUI.Windows;
 using ShareX.HelpersLib;
 using ShareX.Icons;
 using ShareX.ImageEditor.Integration;
 using ShareX.Localization;
+using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
-using ShareX.ScreenRecordingLib;
 using ShareX.Tools;
 using ShareX.UploadersLib;
 using SkiaSharp;
@@ -181,7 +182,8 @@ internal sealed class TaskSettingsPageBuilder
             () => _settings.AfterCaptureJob,
             value => _settings.AfterCaptureJob = value,
             MainMenuBuilder.GetAfterCaptureTaskMenuOptions(),
-            AppIcons.ImageUpload);
+            AppIcons.ImageUpload,
+            TaskFeatureSupport.Get);
         BindEnabled(afterCapture, afterCaptureOverride);
 
         Control afterUpload = TaskFlagsMenu(
@@ -268,13 +270,16 @@ internal sealed class TaskSettingsPageBuilder
         BindEnabled(toastOptions, showToast);
 
         return Page("general-notifications", Strings.TaskSettingsWindow_Notifications, AppIcons.Bell,
-            EnabledCard(_generalOverride, Strings.TaskSettingsWindow_Sounds,
-                Check(Strings.TaskSettingsWindow_PlaySoundAfterCaptureIsMade, () => general.PlaySoundAfterCapture, value => general.PlaySoundAfterCapture = value),
-                Check(Strings.TaskSettingsWindow_PlaySoundAfterTaskIsCompleted, () => general.PlaySoundAfterUpload, value => general.PlaySoundAfterUpload = value),
-                Check(Strings.TaskSettingsWindow_PlaySoundAfterActionIsCompleted, () => general.PlaySoundAfterAction, value => general.PlaySoundAfterAction = value)),
+            WithSoundSupport(EnabledCard(_generalOverride, Strings.TaskSettingsWindow_Sounds,
+                Check(Strings.TaskSettingsWindow_PlaySoundAfterCaptureIsMade, () => general.PlaySoundAfterCapture,
+                    SetIfSoundSupported<bool>(value => general.PlaySoundAfterCapture = value)),
+                Check(Strings.TaskSettingsWindow_PlaySoundAfterTaskIsCompleted, () => general.PlaySoundAfterUpload,
+                    SetIfSoundSupported<bool>(value => general.PlaySoundAfterUpload = value)),
+                Check(Strings.TaskSettingsWindow_PlaySoundAfterActionIsCompleted, () => general.PlaySoundAfterAction,
+                    SetIfSoundSupported<bool>(value => general.PlaySoundAfterAction = value)))),
             EnabledCard(_generalOverride, Strings.TaskSettingsWindow_ToastNotification,
                 Check(Strings.TaskSettingsWindow_ShowToastNotificationAfterTaskIsCompleted, showToast), toastOptions),
-            EnabledCard(_generalOverride, Strings.TaskSettingsWindow_CustomSounds,
+            WithSoundSupport(EnabledCard(_generalOverride, Strings.TaskSettingsWindow_CustomSounds,
                 SoundPath(Strings.TaskSettingsWindow_UseCustomCaptureSound, () => general.UseCustomCaptureSound, value => general.UseCustomCaptureSound = value,
                     () => general.CustomCaptureSoundPath, value => general.CustomCaptureSoundPath = value),
                 SoundPath(Strings.TaskSettingsWindow_UseCustomTaskCompletedSound, () => general.UseCustomTaskCompletedSound, value => general.UseCustomTaskCompletedSound = value,
@@ -282,7 +287,7 @@ internal sealed class TaskSettingsPageBuilder
                 SoundPath(Strings.TaskSettingsWindow_UseCustomActionCompletedSound, () => general.UseCustomActionCompletedSound, value => general.UseCustomActionCompletedSound = value,
                     () => general.CustomActionCompletedSoundPath, value => general.CustomActionCompletedSoundPath = value),
                 SoundPath(Strings.TaskSettingsWindow_UseCustomErrorSound, () => general.UseCustomErrorSound, value => general.UseCustomErrorSound = value,
-                    () => general.CustomErrorSoundPath, value => general.CustomErrorSoundPath = value)));
+                    () => general.CustomErrorSoundPath, value => general.CustomErrorSoundPath = value))));
     }
 
     private Control BuildImagePage()
@@ -434,9 +439,12 @@ internal sealed class TaskSettingsPageBuilder
     private Control BuildCapturePage()
     {
         TaskSettingsCapture capture = _settings.CaptureSettings;
-        BoundValue<bool> transparent = new(capture.CaptureTransparent, value => capture.CaptureTransparent = value);
-        CheckBox shadow = Check(Strings.TaskSettingsWindow_CaptureWindowWithShadow, () => capture.CaptureShadow, value => capture.CaptureShadow = value);
-        NumericUpDown shadowOffset = Number(() => capture.CaptureShadowOffset, value => capture.CaptureShadowOffset = (int)value, 0, 1000);
+        BoundValue<bool> transparent = new(capture.CaptureTransparent,
+            SetIfCaptureSupported<bool>(ScreenCaptureFeatures.TransparentWindow, value => capture.CaptureTransparent = value));
+        CheckBox shadow = Check(Strings.TaskSettingsWindow_CaptureWindowWithShadow, () => capture.CaptureShadow,
+            SetIfCaptureSupported<bool>(ScreenCaptureFeatures.TransparentWindow, value => capture.CaptureShadow = value));
+        NumericUpDown shadowOffset = Number(() => capture.CaptureShadowOffset,
+            SetIfCaptureSupported<decimal>(ScreenCaptureFeatures.TransparentWindow, value => capture.CaptureShadowOffset = (int)value), 0, 1000);
         BindEnabled(shadow, transparent);
         BindEnabled(shadowOffset, transparent);
 
@@ -483,12 +491,22 @@ internal sealed class TaskSettingsPageBuilder
             EnabledCard(_captureOverride, Strings.TaskSettingsWindow_Screenshots,
                 Check(Strings.TaskSettingsWindow_ShowCursorInScreenshots, () => capture.ShowCursor, value => capture.ShowCursor = value),
                 Row(Strings.TaskSettingsWindow_ScreenshotDelaySeconds, Number(() => capture.ScreenshotDelay, value => capture.ScreenshotDelay = value, 0, 60, 0.1m)),
-                Check(Strings.TaskSettingsWindow_CaptureWindowWithTransparency, transparent), shadow,
-                Row(Strings.TaskSettingsWindow_ShadowOffset, shadowOffset),
-                Check(Strings.TaskSettingsWindow_CaptureClientAreaForWindowCaptures, () => capture.CaptureClientArea, value => capture.CaptureClientArea = value),
-                Check(Strings.TaskSettingsWindow_HideTaskbarWhenItIntersectsACapturedWindow, () => capture.CaptureAutoHideTaskbar, value => capture.CaptureAutoHideTaskbar = value),
-                Check(Strings.TaskSettingsWindow_AutomaticallyHideDesktopIcons, () => capture.CaptureAutoHideDesktopIcons, value => capture.CaptureAutoHideDesktopIcons = value),
-                Check(Strings.TaskSettingsWindow_HDRScreenshotColorCorrector, () => capture.HDRScreenshotColorCorrection, value => capture.HDRScreenshotColorCorrection = value)),
+                WithCaptureSupport(Check(Strings.TaskSettingsWindow_CaptureWindowWithTransparency, transparent), ScreenCaptureFeatures.TransparentWindow),
+                WithCaptureSupport(shadow, ScreenCaptureFeatures.TransparentWindow),
+                WithCaptureSupport(Row(Strings.TaskSettingsWindow_ShadowOffset, shadowOffset), ScreenCaptureFeatures.TransparentWindow),
+                WithCaptureSupport(Check(Strings.TaskSettingsWindow_CaptureClientAreaForWindowCaptures, () => capture.CaptureClientArea,
+                    SetIfCaptureSupported<bool>(ScreenCaptureFeatures.WindowClientArea, value => capture.CaptureClientArea = value)), ScreenCaptureFeatures.WindowClientArea),
+                WithCaptureSupport(Check(Strings.TaskSettingsWindow_HideTaskbarWhenItIntersectsACapturedWindow, () => capture.CaptureAutoHideTaskbar,
+                    SetIfCaptureSupported<bool>(ScreenCaptureFeatures.HideTaskbar, value => capture.CaptureAutoHideTaskbar = value)), ScreenCaptureFeatures.HideTaskbar),
+                WithSupport(Check(Strings.TaskSettingsWindow_AutomaticallyHideDesktopIcons, () => capture.CaptureAutoHideDesktopIcons, value =>
+                {
+                    if (PlatformServices.Current.Shell.DesktopIconsSupport.IsSupported)
+                    {
+                        capture.CaptureAutoHideDesktopIcons = value;
+                    }
+                }), PlatformServices.Current.Shell.DesktopIconsSupport),
+                WithCaptureSupport(Check(Strings.TaskSettingsWindow_HDRScreenshotColorCorrector, () => capture.HDRScreenshotColorCorrection,
+                    SetIfCaptureSupported<bool>(ScreenCaptureFeatures.HdrToneMapping, value => capture.HDRScreenshotColorCorrection = value)), ScreenCaptureFeatures.HdrToneMapping)),
             EnabledCard(_captureOverride, Strings.TaskSettingsWindow_PreconfiguredRegion, regionGrid, selectRegion),
             EnabledCard(_captureOverride, Strings.TaskSettingsWindow_PreconfiguredWindow,
                 Row(Strings.TaskSettingsWindow_WindowTitle, Text(() => capture.CaptureCustomWindow, value => capture.CaptureCustomWindow = value))));
@@ -497,6 +515,10 @@ internal sealed class TaskSettingsPageBuilder
     private Control BuildRegionCapturePage()
     {
         RegionCaptureOptions options = _captureSettings.RegionCaptureOptions;
+        IPlatformServices platform = PlatformServices.Current;
+        FeatureSupport windowSupport = platform.Windows.Support;
+        FeatureSupport controlSupport = TaskFeatureSupport.Require(windowSupport,
+            platform.WindowManagement.GetSupport(WindowManagementFeature.ChildControls));
         BoundValue<bool> detectWindows = new(options.DetectWindows, value => options.DetectWindows = value);
         CheckBox detectControls = Check(Strings.TaskSettingsWindow_AlsoDetectControlsInsideWindows, () => options.DetectControls, value => options.DetectControls = value);
         BindEnabled(detectControls, detectWindows);
@@ -530,7 +552,8 @@ internal sealed class TaskSettingsPageBuilder
             EnabledCard(_captureOverride, Strings.TaskSettingsWindow_Selection,
                 quickCapture,
                 Check(Strings.TaskSettingsWindow_MultiRegionMode, multiRegion),
-                Check(Strings.TaskSettingsWindow_DetectWindowRegions, detectWindows), detectControls,
+                WithSupport(Check(Strings.TaskSettingsWindow_DetectWindowRegions, detectWindows), windowSupport),
+                WithSupport(detectControls, controlSupport),
                 Check(Strings.TaskSettingsWindow_RestrictCaptureAndCursorToTheActiveMonitor, () => options.ActiveMonitorMode, value => options.ActiveMonitorMode = value),
                 Row(Strings.TaskSettingsWindow_BackgroundDimStrengthPercent, Number(() => options.BackgroundDimStrength, value => options.BackgroundDimStrength = (int)value, 0, 100)),
                 Check(Strings.TaskSettingsWindow_DimHoveredWindowsAndControls, () => options.DimAllExceptSelection, value => options.DimAllExceptSelection = value),
@@ -561,14 +584,14 @@ internal sealed class TaskSettingsPageBuilder
         BoundValue<bool> native = new(capture.ScreenRecordUseNative, value => capture.ScreenRecordUseNative = value);
         BoundValue<bool> recordSystemAudio = new(capture.ScreenRecordSystemAudio, value => capture.ScreenRecordSystemAudio = value);
         Control systemAudio = Check(Strings.TaskSettingsWindow_NativeRecorderSystemAudio, recordSystemAudio);
-        ComboBox systemAudioDevices = AudioDeviceCombo(AudioCaptureDevices.GetSystemAudioDevices,
+        ComboBox systemAudioDevices = AudioDeviceCombo(PlatformServices.Current.NativeScreenRecorder.GetSystemAudioDevices,
             () => capture.ScreenRecordSystemAudioDeviceId, value => capture.ScreenRecordSystemAudioDeviceId = value,
             Strings.TaskSettingsWindow_NativeRecorderDefaultSystemAudioDevice, Strings.TaskSettingsWindow_NativeRecorderUnavailableSystemAudioDevice);
         BindEnabled(systemAudioDevices, recordSystemAudio);
         Control systemAudioDevice = Row(Strings.TaskSettingsWindow_NativeRecorderSystemAudioDevice, systemAudioDevices);
         BoundValue<bool> recordMicrophone = new(capture.ScreenRecordMicrophone, value => capture.ScreenRecordMicrophone = value);
         Control microphone = Check(Strings.TaskSettingsWindow_NativeRecorderMicrophone, recordMicrophone);
-        ComboBox microphones = AudioDeviceCombo(AudioCaptureDevices.GetMicrophones,
+        ComboBox microphones = AudioDeviceCombo(PlatformServices.Current.NativeScreenRecorder.GetMicrophones,
             () => capture.ScreenRecordMicrophoneDeviceId, value => capture.ScreenRecordMicrophoneDeviceId = value,
             Strings.TaskSettingsWindow_NativeRecorderDefaultMicrophone, Strings.TaskSettingsWindow_NativeRecorderUnavailableMicrophone);
         BindEnabled(microphones, recordMicrophone);
@@ -580,7 +603,7 @@ internal sealed class TaskSettingsPageBuilder
         Control hdrToneMapping = Check(Strings.TaskSettingsWindow_NativeRecorderHDRToneMapping, () => capture.ScreenRecordHDRToneMapping, value => capture.ScreenRecordHDRToneMapping = value);
         BoundValue<bool> recordCamera = new(capture.ScreenRecordCamera, value => capture.ScreenRecordCamera = value);
         Control cameraEnabled = Check(Strings.TaskSettingsWindow_NativeRecorderCamera_Enabled, recordCamera);
-        ComboBox cameras = CaptureDeviceCombo(() => CameraCaptureDevices.GetCameras().Select(device => (device.Id, device.Name)).ToArray(),
+        ComboBox cameras = CaptureDeviceCombo(() => PlatformServices.Current.NativeScreenRecorder.GetCameras().Select(device => (device.Id, device.Name)).ToArray(),
             () => capture.ScreenRecordCameraDeviceId, value => capture.ScreenRecordCameraDeviceId = value,
             Strings.TaskSettingsWindow_NativeRecorderCamera_DefaultDevice, Strings.TaskSettingsWindow_NativeRecorderCamera_UnavailableDevice,
             Strings.TaskSettingsWindow_NativeRecorderCamera_NoDevices);
@@ -622,7 +645,9 @@ internal sealed class TaskSettingsPageBuilder
         Control twoPass = Check(Strings.TaskSettingsWindow_RecordLosslesslyFirstThenApplyEncodingOptions, () => capture.ScreenRecordTwoPassEncoding, value => capture.ScreenRecordTwoPassEncoding = value);
         Control legacyOptions = Button(Strings.TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis, ShowScreenRecordingOptions);
         foreach (Control control in new[] { systemAudio, systemAudioDevice, microphone, microphoneDevice, hardware, bitrate, hdrToneMapping }) BindEnabled(control, native);
-        foreach (Control control in new[] { twoPass, legacyOptions })
+        // Where ShareX's own recorder is unavailable, FFmpeg records even if the saved setting (from Windows) asks for the native one.
+        FeatureSupport nativeSupport = PlatformServices.Current.NativeScreenRecorder.Support;
+        foreach (Control control in nativeSupport.IsSupported ? new[] { twoPass, legacyOptions } : [])
         {
             BindEnabled(control, native, invert: true);
             BindDisabledTip(control, native, Strings.TaskSettingsWindow_FFmpegRecorderOnly);
@@ -635,30 +660,47 @@ internal sealed class TaskSettingsPageBuilder
         NumericUpDown startDelay = Number(() => (decimal)capture.ScreenRecordStartDelay, value => capture.ScreenRecordStartDelay = (float)value, 0, 3600, 0.1m);
         BindEnabled(startDelay, startDelayEnabled);
 
+        // ShareX's own recorder exists on Windows 11 22H2 and later; elsewhere its settings stay saved but disabled, and FFmpeg records.
+        FeatureSupport recordingSupport = FFmpegOptionsWindowViewModel.CurrentRecordingSupport;
+
         return Page("capture-screen-recorder", Strings.TaskSettingsWindow_ScreenRecorder, AppIcons.Video,
-            EnabledCard(_captureOverride, Strings.TaskSettingsWindow_NativeRecorder,
+            WithSupport(EnabledCard(_captureOverride, Strings.TaskSettingsWindow_NativeRecorder,
                 Check(Strings.TaskSettingsWindow_NativeRecorderEnabled, native),
-                systemAudio, systemAudioDevice, microphone, microphoneDevice, hardware, bitrate, hdrToneMapping),
-            cameraPanel,
-            EnabledCard(_captureOverride, Strings.TaskSettingsWindow_Recording,
-                Check(Strings.ScreenRecorderBar_ShowBeforeRecording, () => capture.ScreenRecordShowBar, value => capture.ScreenRecordShowBar = value),
-                Row(Strings.TaskSettingsWindow_ScreenRecordingFPS, Number(() => capture.ScreenRecordFPS, value => capture.ScreenRecordFPS = (int)value, 1, 120)),
-                Row(Strings.TaskSettingsWindow_GIFFPS, Number(() => capture.GIFFPS, value => capture.GIFFPS = (int)value, 1, HelpersOptions.DevMode ? 60 : 30)),
-                Check(Strings.TaskSettingsWindow_ShowCursorInRecording, () => capture.ScreenRecordShowCursor, value => capture.ScreenRecordShowCursor = value),
-                Check(Strings.TaskSettingsWindow_HighlightMouseWhileRecording, () => capture.ScreenRecordMouseHighlighter, value => capture.ScreenRecordMouseHighlighter = value),
-                Button(Strings.TaskSettingsWindow_MouseHighlighterOptions, () => _window.NavigateToPage("tools-mouse-highlighter")),
-                Check(Strings.TaskSettingsWindow_ShowRecordingTimer, () => capture.ScreenRecordShowTimer, value => capture.ScreenRecordShowTimer = value),
-                Check(Strings.TaskSettingsWindow_ShowRecordingButtonLabels, () => capture.ScreenRecordShowButtonLabels, value => capture.ScreenRecordShowButtonLabels = value),
+                systemAudio, systemAudioDevice, microphone, microphoneDevice, hardware, bitrate, hdrToneMapping), nativeSupport),
+            WithSupport(cameraPanel, nativeSupport),
+            WithSupport(EnabledCard(_captureOverride, Strings.TaskSettingsWindow_Recording,
+                Check(Strings.ScreenRecorderBar_ShowBeforeRecording, () => capture.ScreenRecordShowBar, SetIfRecordingSupported<bool>(value => capture.ScreenRecordShowBar = value)),
+                Row(Strings.TaskSettingsWindow_ScreenRecordingFPS, Number(() => capture.ScreenRecordFPS, SetIfRecordingSupported<decimal>(value => capture.ScreenRecordFPS = (int)value), 1, 120)),
+                Row(Strings.TaskSettingsWindow_GIFFPS, Number(() => capture.GIFFPS, SetIfRecordingSupported<decimal>(value => capture.GIFFPS = (int)value), 1, HelpersOptions.DevMode ? 60 : 30)),
+                Check(Strings.TaskSettingsWindow_ShowCursorInRecording, () => capture.ScreenRecordShowCursor, SetIfRecordingSupported<bool>(value => capture.ScreenRecordShowCursor = value)),
+                WithSupport(Check(Strings.TaskSettingsWindow_HighlightMouseWhileRecording, () => capture.ScreenRecordMouseHighlighter,
+                    SetIfRecordingSupported<bool>(value => { if (MouseHighlighterWindowViewModel.CurrentSettingsSupport.IsSupported) capture.ScreenRecordMouseHighlighter = value; })),
+                    MouseHighlighterWindowViewModel.CurrentSettingsSupport),
+                WithSupport(Button(Strings.TaskSettingsWindow_MouseHighlighterOptions, () => _window.NavigateToPage("tools-mouse-highlighter")),
+                    MouseHighlighterWindowViewModel.CurrentSettingsSupport),
+                Check(Strings.TaskSettingsWindow_ShowRecordingTimer, () => capture.ScreenRecordShowTimer, SetIfRecordingSupported<bool>(value => capture.ScreenRecordShowTimer = value)),
+                Check(Strings.TaskSettingsWindow_ShowRecordingButtonLabels, () => capture.ScreenRecordShowButtonLabels, SetIfRecordingSupported<bool>(value => capture.ScreenRecordShowButtonLabels = value)),
                 Check(Strings.TaskSettingsWindow_UseStartDelay, startDelayEnabled), Row(Strings.TaskSettingsWindow_StartDelaySeconds, startDelay),
                 Check(Strings.TaskSettingsWindow_UseFixedDuration, fixedDuration), Row(Strings.TaskSettingsWindow_DurationSeconds, duration)),
-            EnabledCard(_captureOverride, Strings.TaskSettingsWindow_EncodingAndCapture,
+                recordingSupport),
+            WithSupport(EnabledCard(_captureOverride, Strings.TaskSettingsWindow_EncodingAndCapture,
                 twoPass,
-                Check(Strings.TaskSettingsWindow_AskForConfirmationWhenAborting, () => capture.ScreenRecordAskConfirmationOnAbort, value => capture.ScreenRecordAskConfirmationOnAbort = value),
-                legacyOptions));
+                Check(Strings.TaskSettingsWindow_AskForConfirmationWhenAborting, () => capture.ScreenRecordAskConfirmationOnAbort, SetIfRecordingSupported<bool>(value => capture.ScreenRecordAskConfirmationOnAbort = value)),
+                legacyOptions),
+                recordingSupport));
     }
+
+    private static decimal RecordingSeconds(float value, float maximum) => float.IsFinite(value)
+        ? (decimal)Math.Clamp(value, 0, maximum) : 0;
+
+    private static Action<T> SetIfRecordingSupported<T>(Action<T> setter) => value =>
+    {
+        if (FFmpegOptionsWindowViewModel.CurrentRecordingSupport.IsSupported) setter(value);
+    };
 
     private async Task ShowScreenRecordingOptions()
     {
+        if (!FFmpegOptionsWindowViewModel.CurrentRecordingSupport.IsSupported) return;
         TaskSettingsCapture capture = _settings.CaptureSettings;
         ScreenRecordingOptions options = new()
         {
@@ -673,10 +715,10 @@ internal sealed class TaskSettingsPageBuilder
 
         FFmpegOptionsWindow window = new(options);
         await window.ShowDialog(_window);
-        capture.FFmpegOptions = window.Options.FFmpeg;
+        if (FFmpegOptionsWindowViewModel.CurrentRecordingSupport.IsSupported) capture.FFmpegOptions = window.Options.FFmpeg;
     }
 
-    private static ComboBox AudioDeviceCombo(Func<IReadOnlyList<AudioCaptureDevice>> getDevices,
+    private static ComboBox AudioDeviceCombo(Func<IReadOnlyList<CaptureDevice>> getDevices,
         Func<string> getSelectedId, Action<string> setSelectedId, string defaultLabel, string unavailableLabel)
         => CaptureDeviceCombo(() => getDevices().Select(device => (device.Id, device.Name)).ToArray(),
             getSelectedId, setSelectedId, defaultLabel, unavailableLabel);
@@ -911,18 +953,25 @@ internal sealed class TaskSettingsPageBuilder
         var picker = tools.ScreenColorPickerOptions;
         return Page("tools", Strings.TaskSettingsWindow_Tools, AppIcons.Wrench,
             OverrideCard(_toolsOverride, Strings.TaskSettingsWindow_OverrideToolsSettings),
-            EnabledCard(_toolsOverride, Strings.TaskSettingsWindow_ScreenColorPicker,
-                Row(Strings.TaskSettingsWindow_Format, PixelInfoText(new(picker.Format, value => picker.Format = value))),
-                Row(Strings.TaskSettingsWindow_FormatCtrlPlusClick, PixelInfoText(new(picker.FormatCtrl, value => picker.FormatCtrl = value))),
-                Row(Strings.TaskSettingsWindow_InfoText, PixelInfoText(new(picker.InfoText, value => picker.InfoText = value))),
-                Check(Strings.TaskSettingsWindow_ShowMagnifier, () => picker.ShowMagnifier, value => picker.ShowMagnifier = value)));
+            WithSupport(EnabledCard(_toolsOverride, Strings.TaskSettingsWindow_ScreenColorPicker,
+                Row(Strings.TaskSettingsWindow_Format, PixelInfoText(new(picker.Format, SetIfScreenPickerSupported<string>(value => picker.Format = value)))),
+                Row(Strings.TaskSettingsWindow_FormatCtrlPlusClick, PixelInfoText(new(picker.FormatCtrl, SetIfScreenPickerSupported<string>(value => picker.FormatCtrl = value)))),
+                Row(Strings.TaskSettingsWindow_InfoText, PixelInfoText(new(picker.InfoText, SetIfScreenPickerSupported<string>(value => picker.InfoText = value)))),
+                Check(Strings.TaskSettingsWindow_ShowMagnifier, () => picker.ShowMagnifier, SetIfScreenPickerSupported<bool>(value => picker.ShowMagnifier = value))),
+                ScreenColorPickerAvailability.Support));
     }
+
+    private static Action<T> SetIfScreenPickerSupported<T>(Action<T> setter) => value =>
+    {
+        if (ScreenColorPickerAvailability.Support.IsSupported) setter(value);
+    };
 
     private Control BuildMouseHighlighterPage()
     {
         return Page("tools-mouse-highlighter", Strings.MouseHighlighter, AppIcons.PointerClick,
-            EnabledCard(_toolsOverride, Strings.MouseHighlighter,
-                new MouseHighlighterSettingsControl(_toolsSettings.MouseHighlighterOptions)));
+            WithSupport(EnabledCard(_toolsOverride, Strings.MouseHighlighter,
+                new MouseHighlighterSettingsControl(_toolsSettings.MouseHighlighterOptions)),
+                MouseHighlighterWindowViewModel.CurrentSettingsSupport));
     }
 
     private Control BuildImageEditorPage()
@@ -1563,10 +1612,13 @@ internal sealed class TaskSettingsPageBuilder
             .Where(x => !x.Primary && !string.IsNullOrEmpty(x.DeviceName))
             .OrderBy(x => GetMonitorNumber(x.DeviceName).PadLeft(4, '0'), StringComparer.Ordinal);
 
+        IReadOnlyDictionary<string, string> modelNames = DesktopScreen.GetModelNames();
+
         foreach (DesktopScreen screen in otherScreens)
         {
             DrawingRectangle bounds = screen.Bounds;
-            string name = string.IsNullOrEmpty(screen.DisplayName) ? screen.DeviceName : screen.DisplayName;
+            string name = !string.IsNullOrEmpty(screen.DisplayName) ? screen.DisplayName
+                : modelNames.TryGetValue(screen.DeviceName, out string? modelName) ? modelName : screen.DeviceName;
             string title = string.Format(Strings.TaskSettingsWindow_ToastMonitorScreen0123, GetMonitorNumber(screen.DeviceName), name,
                 $"{bounds.Width}x{bounds.Height}", $"{bounds.X}, {bounds.Y}");
             choices.Add((new(ToastWindowMonitor.SpecificMonitor, screen.DeviceName), title));
@@ -1593,17 +1645,18 @@ internal sealed class TaskSettingsPageBuilder
         }, value => titles[value]);
     }
 
-    // \\.\DISPLAY2 -> 2
-    private static string GetMonitorNumber(string deviceName)
+    // \\.\DISPLAY2 -> 2. Other platforms name outputs (DP-1, HDMI-A-1), where the trailing digit is not a monitor number.
+    internal static string GetMonitorNumber(string deviceName)
     {
-        string digits = new(deviceName.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
-        return digits.Length > 0 ? digits : deviceName;
+        const string windowsPrefix = @"\\.\DISPLAY";
+        string digits = deviceName.StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase) ? deviceName[windowsPrefix.Length..] : "";
+        return digits.Length > 0 && digits.All(char.IsDigit) ? digits : deviceName;
     }
 
     private static ComboBox EnumCombo<T>(Func<T> getter, Action<T> setter) where T : struct, Enum =>
         ObjectCombo(Enum.GetValues<T>(), getter, setter, value => ((Enum)(object)value).GetLocalizedDescription());
 
-    private static Button TaskMenu(Func<HotkeyType> getter, Action<HotkeyType> setter)
+    private Button TaskMenu(Func<HotkeyType> getter, Action<HotkeyType> setter)
     {
         IconPresenter selectedIcon = CreateTaskMenuIcon(getter());
         TextBlock selectedTitle = new()
@@ -1643,6 +1696,8 @@ internal sealed class TaskSettingsPageBuilder
         {
             selectedIcon.Icon = TaskHelpers.FindMenuIcon(task);
             selectedTitle.Text = task.GetLocalizedDescription();
+            var support = TaskFeatureSupport.Get(task, _settings);
+            ToolTip.SetTip(button, support.IsSupported ? null : support.Reason);
         }
 
         void SelectTask(HotkeyType task)
@@ -1687,7 +1742,8 @@ internal sealed class TaskSettingsPageBuilder
         Func<T> getter,
         Action<T> setter,
         IReadOnlyList<(T Task, string Header, string Icon)> options,
-        string emptyIcon) where T : struct, Enum
+        string emptyIcon,
+        Func<T, FeatureSupport>? getSupport = null) where T : struct, Enum
     {
         IReadOnlyDictionary<T, (string Header, string Icon)> taskOptions = options
             .ToDictionary(option => option.Task, option => (option.Header, option.Icon));
@@ -1756,16 +1812,21 @@ internal sealed class TaskSettingsPageBuilder
 
             foreach ((T task, (string header, string icon)) in taskOptions)
             {
+                FeatureSupport support = getSupport?.Invoke(task) ?? FeatureSupport.Supported;
                 MenuItem item = new()
                 {
                     Header = header,
                     Icon = CreateAccentMenuIcon(icon),
                     ToggleType = MenuItemToggleType.CheckBox,
-                    IsChecked = HasFlag(selected, task)
+                    IsChecked = HasFlag(selected, task),
+                    IsEnabled = support.IsSupported
                 };
+                ToolTip.SetTip(item, support.IsSupported ? null : support.Reason);
+                ToolTip.SetShowOnDisabled(item, true);
                 item.Classes.Add("compact-menu-item");
                 item.Click += (_, _) =>
                 {
+                    if (getSupport?.Invoke(task).IsSupported == false) return;
                     T updated = ToggleFlag(getter(), task);
                     setter(updated);
                     if (HasFlag(updated, task))
@@ -1880,15 +1941,19 @@ internal sealed class TaskSettingsPageBuilder
     private static T ToggleFlag<T>(T value, T flag) where T : struct, Enum =>
         (T)Enum.ToObject(typeof(T), Convert.ToUInt64(value) ^ Convert.ToUInt64(flag));
 
-    private static MenuItem CreateTaskMenuItem(HotkeyType task, HotkeyType selectedTask, Action<HotkeyType> selectTask)
+    private MenuItem CreateTaskMenuItem(HotkeyType task, HotkeyType selectedTask, Action<HotkeyType> selectTask)
     {
+        var support = TaskFeatureSupport.Get(task, _settings);
         MenuItem item = new()
         {
             Header = task.GetLocalizedDescription(),
             Icon = CreateTaskMenuIcon(task),
             ToggleType = MenuItemToggleType.Radio,
-            IsChecked = task == selectedTask
+            IsChecked = task == selectedTask,
+            IsEnabled = support.IsSupported
         };
+        ToolTip.SetTip(item, support.IsSupported ? null : support.Reason);
+        ToolTip.SetShowOnDisabled(item, true);
         item.Click += (_, _) => selectTask(task);
         return item;
     }
@@ -1932,13 +1997,14 @@ internal sealed class TaskSettingsPageBuilder
 
     private Control SoundPath(string title, Func<bool> enabledGetter, Action<bool> enabledSetter, Func<string> pathGetter, Action<string> pathSetter)
     {
-        BoundValue<bool> enabled = new(enabledGetter(), enabledSetter);
-        BoundValue<string> path = new(pathGetter(), pathSetter);
+        BoundValue<bool> enabled = new(enabledGetter(), SetIfSoundSupported(enabledSetter));
+        BoundValue<string> path = new(pathGetter(), SetIfSoundSupported(pathSetter));
         TextBox text = Text(path);
         Button browse = Button("...", async () =>
         {
+            if (!PlatformServices.Current.Sounds.Support.IsSupported) return;
             string? selected = await PickFileAsync(Strings.TaskSettingsWindow_ChooseAudioFile, Strings.TaskSettingsWindow_WaveAudio, "*.wav");
-            if (!string.IsNullOrEmpty(selected))
+            if (!string.IsNullOrEmpty(selected) && PlatformServices.Current.Sounds.Support.IsSupported)
             {
                 path.Value = selected;
             }
@@ -2018,6 +2084,45 @@ internal sealed class TaskSettingsPageBuilder
             Converter = invert ? InverseBooleanConverter.Instance : null
         });
     }
+
+    private static Control WithSupport(Control control, FeatureSupport support)
+    {
+        if (support.IsSupported) return control;
+        // Keep the tooltip surface enabled; the inner container also prevents bindings from re-enabling the control.
+        Border wrapper = new()
+        {
+            Background = Brushes.Transparent,
+            Child = new Border { Child = control, IsEnabled = false }
+        };
+        ToolTip.SetTip(wrapper, support.Reason);
+        return wrapper;
+    }
+
+    private static Control WithCaptureSupport(Control control, ScreenCaptureFeatures feature)
+    {
+        FeatureSupport support = PlatformServices.Current.ScreenCapture.GetFeatureSupport(feature);
+        // Keep dependency policy in the platform audit; the UI must not recommend installing legacy helpers.
+        return WithSupport(control, support.IsSupported ? support :
+            FeatureSupport.NotSupported(Strings.TaskSettingsWindow_CaptureOptionUnavailable));
+    }
+
+    private static Action<T> SetIfCaptureSupported<T>(ScreenCaptureFeatures feature, Action<T> setter) => value =>
+    {
+        if (PlatformServices.Current.ScreenCapture.GetFeatureSupport(feature).IsSupported) setter(value);
+    };
+
+    private static Control WithSoundSupport(Control control)
+    {
+        FeatureSupport support = PlatformServices.Current.Sounds.Support;
+        return WithSupport(control, support.IsSupported ? support :
+            FeatureSupport.NotSupported(Strings.TaskSettingsWindow_SoundUnavailable));
+    }
+
+    private static Action<T> SetIfSoundSupported<T>(Action<T> setter) => value =>
+    {
+        if (PlatformServices.Current.Sounds.Support.IsSupported) setter(value);
+    };
+
 
     // Explains why a control is disabled. The tooltip only exists while the value that disables it is true.
     private static void BindDisabledTip(Control control, BoundValue<bool> disabledWhen, string tooltip)

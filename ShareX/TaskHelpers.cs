@@ -33,6 +33,7 @@ using ShareX.ImageEffectsLib;
 using ShareX.Localization;
 using ShareX.PhotoEditor.Integration;
 using ShareX.PixelEditor.Integration;
+using ShareX.Platform;
 using ShareX.Properties;
 using ShareX.ScreenCaptureLib;
 using ShareX.Tools;
@@ -80,6 +81,15 @@ namespace ShareX
             if (job == HotkeyType.None) return;
 
             DebugHelper.WriteLine("Executing: " + job.GetLocalizedDescription());
+
+            // Hotkeys, the command line and workflows can start a task the menus show as unavailable on this desktop.
+            FeatureSupport support = TaskFeatureSupport.Get(job, taskSettings ?? ApplicationState.DefaultTaskSettings);
+            if (!support.IsSupported)
+            {
+                DebugHelper.WriteLine($"Not available here: {job}. {support.Reason}");
+                ShowNotificationTip(support.Reason ?? job.GetLocalizedDescription(), job.GetLocalizedDescription());
+                return;
+            }
 
             TaskSettings safeTaskSettings = TaskSettings.GetSafeTaskSettings(taskSettings);
 
@@ -807,7 +817,7 @@ namespace ShareX
             {
                 try
                 {
-                    string filePath = RegistryHelpers.SearchProgramPath(fileName);
+                    string filePath = PlatformServices.Current.Shell.FindProgram(fileName);
 
                     if (!string.IsNullOrEmpty(filePath))
                     {
@@ -1211,7 +1221,7 @@ namespace ShareX
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-            if (!CheckFFmpeg(taskSettings))
+            if (!CheckFileMediaTools(taskSettings))
             {
                 return;
             }
@@ -1225,7 +1235,7 @@ namespace ShareX
             {
                 if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-                if (!CheckFFmpeg(taskSettings))
+                if (!CheckFileMediaTools(taskSettings))
                 {
                     return;
                 }
@@ -1240,7 +1250,8 @@ namespace ShareX
             ToolsIntegration.ShowVideoConverterWindow(
                 taskSettings.ToolsSettingsReference.VideoConverterOptions,
                 (request, progress, cancellationToken) => RunVideoConversionAsync(ffmpegFilePath, request, progress, cancellationToken),
-                inputFilePath);
+                inputFilePath,
+                getSupport: () => FileMediaFeatureSupport.Get(ffmpegFilePath));
         }
 
         private static Task<VideoConversionResult> RunVideoConversionAsync(
@@ -1261,6 +1272,13 @@ namespace ShareX
 
                 ffmpeg.EncodeProgressChanged += percentage => progress.Report(percentage);
                 using CancellationTokenRegistration registration = cancellationToken.Register(ffmpeg.Close);
+                cancellationToken.ThrowIfCancellationRequested();
+                FeatureSupport support = FileMediaFeatureSupport.Get(ffmpegFilePath);
+                if (!support.IsSupported)
+                {
+                    return new VideoConversionResult(false, false, support.Reason);
+                }
+
                 bool succeeded = ffmpeg.Run(request.Arguments);
                 bool wasCancelled = cancellationToken.IsCancellationRequested || ffmpeg.StopRequested;
 
@@ -1321,18 +1339,22 @@ namespace ShareX
         public static void OpenVideoTrimmer(TaskSettings taskSettings = null, string inputFilePath = null)
         {
             taskSettings ??= TaskSettings.GetDefaultTaskSettings();
-            ToolsIntegration.ShowVideoTrimmerWindow(
-                taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath,
-                inputFilePath,
-                () => PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings),
-                () => CheckFFmpeg(taskSettings) ? taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath : null);
+            // The system's video playback opens videos without FFmpeg, which is then resolved only to export.
+            if (PlatformServices.Current.VideoPlayback.Support.IsSupported || CheckFileMediaTools(taskSettings))
+            {
+                ToolsIntegration.ShowVideoTrimmerWindow(
+                    taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath,
+                    inputFilePath,
+                    () => PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings),
+                    () => CheckFFmpeg(taskSettings) ? taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath : null);
+            }
         }
 
         public static void OpenVideoThumbnailer(TaskSettings taskSettings = null)
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-            if (!CheckFFmpeg(taskSettings))
+            if (!CheckFileMediaTools(taskSettings))
             {
                 return;
             }
@@ -1371,9 +1393,9 @@ namespace ShareX
 
             try
             {
-                IntPtr handle = NativeMethods.GetForegroundWindow();
+                IntPtr handle = new IntPtr(PlatformServices.Current.Windows.GetActiveWindowHandle());
 
-                if (handle.ToInt32() > 0)
+                if (handle != IntPtr.Zero)
                 {
                     BorderlessWindowManager.ToggleBorderlessWindow(handle, taskSettings.ToolsSettings.BorderlessWindowSettings.ExcludeTaskbarArea);
 
@@ -1392,12 +1414,12 @@ namespace ShareX
 
             try
             {
-                IntPtr handle = NativeMethods.GetForegroundWindow();
+                IWindowManagementService windowManagement = PlatformServices.Current.WindowManagement;
+                long handle = PlatformServices.Current.Windows.GetActiveWindowHandle();
 
-                if (handle.ToInt32() > 0)
+                if (handle != 0 && windowManagement.GetDetails(handle)?.IsTopMost is bool topMost)
                 {
-                    WindowInfo windowInfo = new WindowInfo(handle);
-                    windowInfo.TopMost = !windowInfo.TopMost;
+                    windowManagement.SetTopMost(handle, !topMost);
 
                     PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings);
                 }
@@ -1905,7 +1927,7 @@ namespace ShareX
         {
             using Bitmap bitmap = mode switch
             {
-                QRCodeScanMode.Screen => new Screenshot().CaptureFullscreen(),
+                QRCodeScanMode.Screen => await new Screenshot().CaptureFullscreenAsync(),
                 QRCodeScanMode.Region => await RegionCaptureTasks.GetRegionImageAsync(
                     TaskSettings.GetDefaultTaskSettings().CaptureSettings.RegionCaptureOptions),
                 QRCodeScanMode.ImageFile when !string.IsNullOrWhiteSpace(filePath) => SkiaImageHelpers.LoadImage(filePath),
@@ -1986,22 +2008,18 @@ namespace ShareX
                 DimAllExceptSelection = options.DimAllExceptSelection,
                 ShowCenterCrosshair = options.ShowCenterCrosshair,
                 ShowScreenCrosshair = options.ShowScreenCrosshair,
-                GetWindowRectangles = options.DetectWindows ? ignoredHandle =>
+                // Window snapping goes through the platform window service, as in region capture.
+                GetWindowRectangles = options.DetectWindows && PlatformServices.Current.Windows.Support.IsSupported ? ignoredHandle =>
                 {
-                    WindowsRectangleList windows = new WindowsRectangleList
-                    {
-                        IncludeChildWindows = options.DetectControls,
-                        Timeout = 5000
-                    };
+                    bool detectControls = options.DetectControls &&
+                        PlatformServices.Current.WindowManagement.GetSupport(WindowManagementFeature.ChildControls).IsSupported;
+                    // Enumerating child controls of a hung application can stall; give up after five seconds.
+                    using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
-                    if (ignoredHandle != IntPtr.Zero)
-                    {
-                        windows.IgnoreHandleList.Add(ignoredHandle);
-                    }
-
-                    return windows.GetWindowInfoList().Select(window => window.Rectangle).ToList();
-                }
-                : null
+                    return PlatformServices.Current.Windows.GetSnapTargets(detectControls, ignoredHandle.ToInt64(), timeout.Token)
+                        .Select(target => new Rectangle(target.Bounds.X, target.Bounds.Y, target.Bounds.Width, target.Bounds.Height))
+                        .ToList();
+                } : null
             });
         }
 
@@ -2373,6 +2391,24 @@ namespace ShareX
             {
                 ShowNotificationTip(disableHotkeys ? Strings.TaskHelpers_ToggleHotkeys_Hotkeys_disabled_ : Strings.TaskHelpers_ToggleHotkeys_Hotkeys_enabled_);
             }
+        }
+
+        /// <summary>
+        /// For the file video tools: the platform must support them (R41), then the usual FFmpeg checks apply. Used by the menu, hotkey,
+        /// command line and file-open paths alike.
+        /// </summary>
+        public static bool CheckFileMediaTools(TaskSettings taskSettings)
+        {
+            FeatureSupport support = PlatformServices.Current.ScreenRecording.GetFileMediaSupport(taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath);
+
+            if (!support.IsSupported)
+            {
+                DebugHelper.WriteLine("Video tools unavailable: " + support.Reason);
+                MessageBox.Show(support.Reason, "ShareX - " + Strings.FFmpegIsMissing, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            return CheckFFmpeg(taskSettings);
         }
 
         public static bool CheckFFmpeg(TaskSettings taskSettings)

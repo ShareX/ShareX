@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Det här klippet behöver tidigare bildrutor och kan inte sparas förlustfritt. Välj trimningsläget Omkodning och spara igen.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>GPU-bearbetning är inte tillgänglig på detta system. Använd automatisk bearbetning eller CPU-bearbetning.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Bakgrunden togs bort på {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Filsökväg: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Bredd: {2}  Höjd: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Den här inställningen är inte tillgänglig för det valda fönstret.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Namnlöst fönster</value>
   </data>
@@ -1522,6 +1528,9 @@ Filsökväg: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Musmarkering</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Musmarkering är inte tillgänglig i den här skrivbordsmiljön.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Filsökväg: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Fönsterskugga</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Områdesinfångning är inte tillgänglig i den här skrivbordsmiljön.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Urklipp innehåller ingen bild.</value>

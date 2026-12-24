@@ -1,0 +1,170 @@
+name: Avalonia packages
+
+# Builds the NuGet packages of the ShareX/Avalonia fork and uploads them as the avalonia-nuget artifact. Every workflow that
+# builds ShareX calls this first, then uses .github/actions/avalonia-packages to put them where NuGet.config looks.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The ShareX fork of Avalonia (Wayland, the fixes ShareX needs). Directory.Packages.props names the package version; this is
+  # the commit of ShareX/Avalonia those packages are built from. Change both together. NuGet.config restores them from
+  # ../Avalonia/artifacts/nuget, which the avalonia-packages job below fills, so nothing has to be published anywhere.
+  AVALONIA_FORK_REF: 44a2cafd2b033bcecf4446307cb3c409949adfad
+
+jobs:
+  # A Mac is only needed while the packages are not cached yet, so a macOS runner problem does not hold up the other builds.
+  check-cache:
+    name: Look for cached packages
+    runs-on: ubuntu-24.04
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read the package version
+        id: version
+        run: |
+          version=$(sed -n 's:.*<PackageVersion Include="Avalonia" Version="\([^"]*\)".*:\1:p' Directory.Packages.props | head -1)
+          [ -n "$version" ] || { echo "No Avalonia version in Directory.Packages.props" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the packages
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: avalonia-nuget
+          key: avalonia-nuget-v2-${{ env.AVALONIA_FORK_REF }}-${{ steps.version.outputs.version }}
+          lookup-only: true
+
+  # Avalonia's macOS native library has to be built on a Mac, so the fork's packages are made in two steps. Both are cached by
+  # the fork's commit, so after the first run this costs a minute or two.
+  avalonia-native:
+    name: Avalonia native library (macOS)
+    needs: check-cache
+    if: needs.check-cache.outputs.hit != 'true'
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+    steps:
+      - name: Cached native library
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: avalonia-native
+          key: avalonia-native-${{ env.AVALONIA_FORK_REF }}
+
+      - name: Checkout ShareX/Avalonia
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: ShareX/Avalonia
+          ref: ${{ env.AVALONIA_FORK_REF }}
+          submodules: recursive
+          path: Avalonia
+
+      - name: Setup .NET
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: Avalonia/global.json
+
+      - name: Build the AvaloniaNative library
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: Avalonia
+        run: |
+          ./build.sh --target CompileNative --configuration Release
+          mkdir -p "$GITHUB_WORKSPACE/avalonia-native"
+          cp artifacts/native/Release/libAvalonia.Native.OSX.dylib "$GITHUB_WORKSPACE/avalonia-native/"
+
+      - name: Upload the native library
+        uses: actions/upload-artifact@v4
+        with:
+          name: avalonia-native
+          path: avalonia-native/libAvalonia.Native.OSX.dylib
+          if-no-files-found: error
+
+  avalonia-packages:
+    name: Avalonia packages
+    needs: [check-cache, avalonia-native]
+    # Skipped is fine: the packages are cached and already contain the library.
+    if: ${{ !cancelled() && needs.check-cache.result == 'success' && (needs.avalonia-native.result == 'success' || needs.avalonia-native.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read the package version
+        id: version
+        run: |
+          version=$(sed -n 's:.*<PackageVersion Include="Avalonia" Version="\([^"]*\)".*:\1:p' Directory.Packages.props | head -1)
+          [ -n "$version" ] || { echo "No Avalonia version in Directory.Packages.props" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cached packages
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: avalonia-nuget
+          # v2: the first packages were built without the macOS library and must not be reused.
+          key: avalonia-nuget-v2-${{ env.AVALONIA_FORK_REF }}-${{ steps.version.outputs.version }}
+
+      - name: Checkout ShareX/Avalonia
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: ShareX/Avalonia
+          ref: ${{ env.AVALONIA_FORK_REF }}
+          submodules: recursive
+          path: Avalonia
+
+      - name: Setup .NET
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: Avalonia/global.json
+
+      - name: Download the native library
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: avalonia-native
+          path: Avalonia/artifacts/native/Release
+
+      - name: Pack the desktop packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: Avalonia
+        run: |
+          # The fork's Compile target depends on Clean, which empties artifacts/ and with it the native library downloaded above.
+          # The native library was built in another job, so Clean has to be skipped here; a fresh checkout has nothing to clean.
+          ./build.sh \
+            --target CreateNugetPackages \
+            --skip Clean \
+            --configuration Release \
+            --pack-desktop-only \
+            --skip-tests \
+            --force-nuget-version "${{ steps.version.outputs.version }}"
+          mkdir -p "$GITHUB_WORKSPACE/avalonia-nuget"
+          cp artifacts/nuget/*.nupkg "$GITHUB_WORKSPACE/avalonia-nuget/"
+
+      - name: Check the macOS library is in the Avalonia.Native package
+        run: |
+          unzip -l avalonia-nuget/Avalonia.Native.*.nupkg | grep -q "runtimes/osx/native/libAvaloniaNative.dylib" || {
+            echo "Avalonia.Native has no runtimes/osx/native/libAvaloniaNative.dylib; the macOS app would not start." >&2
+            exit 1
+          }
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: avalonia-nuget
+          path: avalonia-nuget/*.nupkg
+          if-no-files-found: error

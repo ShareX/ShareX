@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Potongan ini memerlukan bingkai sebelumnya dan tidak dapat disimpan tanpa kehilangan. Pilih mode pemangkasan Kode ulang dan simpan lagi.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Pemrosesan GPU tidak tersedia pada sistem ini. Gunakan pemrosesan otomatis atau CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Latar belakang dihapus dalam {0} md.</value>
   </data>
@@ -1208,6 +1211,9 @@ Jalur file: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Lebar: {2}  Tinggi: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Pengaturan ini tidak tersedia untuk jendela yang dipilih.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Jendela tanpa judul</value>
   </data>
@@ -1522,6 +1528,9 @@ Jalur file: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Penyorot mouse</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Penyorotan mouse tidak tersedia di desktop ini.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Jalur file: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Bayangan jendela</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Tangkapan wilayah tidak tersedia di lingkungan desktop ini.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Papan klip tidak berisi gambar.</value>
