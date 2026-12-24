@@ -34,7 +34,7 @@ namespace ShareX
 
         // Portable builds, and platforms without ShareX's installer (Linux and macOS, where updates come from the package
         // manager and installer signatures cannot be checked), open the release page instead of downloading the Windows setup.
-        private static bool OpensReleasePage => StartupOptions.Portable ||
+        internal static bool OpensReleasePage => StartupOptions.Portable ||
             (PlatformServices.IsInitialized && !PlatformServices.Current.CodeSignature.Support.IsSupported);
 
         private static string PackageSuffix => PlatformServices.IsInitialized ? PlatformServices.Current.SystemInfo.UpdatePackageSuffix : null;

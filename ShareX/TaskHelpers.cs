@@ -2857,7 +2857,7 @@ namespace ShareX
             {
                 PackageSuffix = PlatformServices.Current.SystemInfo.UpdatePackageSuffix,
                 IsDev = true,
-                IsPortable = StartupOptions.Portable
+                IsPortable = ShareXUpdateManager.OpensReleasePage
             };
 
             await updateChecker.CheckUpdateAsync();
