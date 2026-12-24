@@ -134,9 +134,9 @@ ShareX is available from the official website, GitHub releases, Microsoft Store 
 
 For the safest download options, use the official links below.
 
-## Windows, Linux and macOS (cross-platform branch)
+## Windows, Linux and macOS
 
-The `cross-platform` branch makes ShareX run on Windows, Linux and macOS from one code base: .NET 11 and Avalonia, with each operating system behind a platform layer (`ShareX.Platform.Windows`, `.Linux`, `.MacOS`). Architecture, building and per-desktop notes are in [docs/cross-platform.md](docs/cross-platform.md); detailed progress is in [docs/cross-platform-roadmap.md](docs/cross-platform-roadmap.md).
+ShareX runs on Windows, Linux and macOS from one code base: .NET 11 and Avalonia, with each operating system behind a platform layer (`ShareX.Platform.Windows`, `.Linux`, `.MacOS`). Architecture, building and per-desktop notes are in [docs/cross-platform.md](docs/cross-platform.md); detailed progress is in [docs/cross-platform-roadmap.md](docs/cross-platform-roadmap.md).
 
 Progress as of 4 November 2026:
 
@@ -150,11 +150,11 @@ CI (`.github/workflows/platform.yml`) runs only when started by hand, usually th
 
 What is left before a cross-platform release:
 
-1. Keep `develop` merged in. Done on 4 November 2026 for v22.0.0, v22.1.0, the Photo Editor, the native Windows recorder and the video player; their Windows-only parts are behind platform services. Linux plays videos in the video player and trimmer through the distribution's GStreamer; macOS still previews frames with FFmpeg. Linux and macOS record with FFmpeg rather than the native recorder, and have no Photo Editor TIFF yet.
+1. Remaining differences from Windows. The Windows-only parts of the Photo Editor, the native Windows recorder and the video player are behind platform services. Linux plays videos in the video player and trimmer through the distribution's GStreamer; macOS still previews frames with FFmpeg. Linux and macOS record with FFmpeg rather than the native recorder, and have no Photo Editor TIFF yet.
 2. Third round of macOS testing: [docs/20261008-macos-retest-round3-procedure.md](docs/20261008-macos-retest-round3-procedure.md).
 3. Apple Developer ID certificate and notarization key as repository secrets, so CI signs and notarizes `ShareX.app`.
 4. Desktop checks still open on Linux: sway and GNOME end-to-end flows (see the verification list in the roadmap).
-5. Decide the release: when `cross-platform` merges into `develop`, the version number, and attaching the `.dmg` and `.tar.gz` files that the update checker looks for.
+5. Decide the release: the version number, and attaching the `.dmg` and `.tar.gz` files that the update checker looks for.
 
 ## Links
 * Official website: https://getsharex.com

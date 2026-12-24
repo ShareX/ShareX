@@ -2,17 +2,17 @@
 
 Rules for people and coding agents working in this repository.
 
-The `cross-platform` branch makes ShareX run on Windows, Linux and macOS. Windows, Linux and macOS are complete. The goal is all three systems at 100%.
+ShareX runs on Windows, Linux and macOS from one code base on `develop`. The port was built on the `cross-platform` branch, which has been merged. Windows, Linux and macOS are complete. The goal is all three systems at 100%.
 
 Useful background: [docs/cross-platform.md](docs/cross-platform.md) (architecture, building, per-desktop notes), [docs/cross-platform-learnings.md](docs/cross-platform-learnings.md), [docs/cross-platform-roadmap.md](docs/cross-platform-roadmap.md) (progress and open work), [docs/20261004-macos-test-procedure.md](docs/20261004-macos-test-procedure.md).
 
 ## Ownership
 
-McoreD has handed the `cross-platform` branch to the coding agent that maintains it: what the branch is for and how it is built are the agent's call, and the same agent keeps building on it. In practice:
+`develop` is shared by Jaex, McoreD and its contributors. The ownership a coding agent had over the `cross-platform` branch ended when it merged. In practice:
 
-- **Decide, then do.** Choose the design, fix what is broken, remove what is no longer needed and keep the docs true, without waiting to be asked. Report what changed and what was left, with the reason.
+- **Work on a branch.** Coding agents propose changes to `develop` through a pull request and keep the docs true in the same change. Report what changed and what was left, with the reason.
 - **Leave it better for the next session.** Whoever works here next inherits every shortcut. Prefer one tested function over scattered logic, an enum over a set of flags that cannot be true together, and a rule in this file over a lesson that has to be learned twice.
-- **The limits stay.** Ownership covers this branch only. `develop` belongs to Jaex and its contributors: merge it in, and propose changes to its code (the image editor, resx files, the Windows installer) upstream rather than rewriting them here. The Git rules, the checks and the other rules below still apply, and anything outward-facing (issue comments, releases, tags, changes to a user's machine) still needs McoreD's approval.
+- **The limits stay.** The Git rules, the checks and the other rules below apply, and anything outward-facing (issue comments, releases, tags, changes to a user's machine) still needs McoreD's approval.
 
 ## Scope
 
@@ -24,8 +24,8 @@ McoreD has handed the `cross-platform` branch to the coding agent that maintains
 
 ## Git
 
-- **Before making any modifications on `cross-platform`, always fetch `origin` and merge the latest `origin/develop` into `cross-platform` first** (porting any new Windows-only code behind `ShareX.Platform` and verifying the Release build and all test projects pass).
-- Work on `cross-platform` (named `cross-platform-v2` until 2026-11-04; the first attempt that used this name is gone). `develop` is the release line (v22.x, the Photo Editor, the native Windows recorder); keep it merged into `cross-platform` whenever it moves.
+- **Start from the latest `origin/develop`**, and merge it into a long-lived branch before changing anything there. Put new Windows-only code behind `ShareX.Platform`.
+- `develop` is the release line for all three systems.
 - Pull before starting and rebase before pushing. **Never force push** and never rewrite pushed history; undo with `git revert`.
 - When a merge or rebase conflicts in this file or the docs, combine both sides; do not throw away the other side's text.
 
@@ -77,7 +77,7 @@ When a question about Avalonia (layout, rendering, input, windowing, DPI, the XA
 
 | Fork | Upstream | Shipped commit | What ShareX gets from it |
 | --- | --- | --- | --- |
-| [ShareX/Avalonia](https://github.com/ShareX/Avalonia) | AvaloniaUI/Avalonia | `44a2cafd2b033bcecf4446307cb3c409949adfad` (branch `xerahs/12.2.0`, packages `12.2.1-sharex.1`) | Every `Avalonia.*` package ShareX uses: core, controls, ColorPicker, Fluent theme, Inter font, Skia, Win32, X11, Wayland, FreeDesktop, Native (macOS). The Cross-platform workflow builds them from this commit (`AVALONIA_FORK_REF` in `.github/workflows/platform.yml`) |
+| [ShareX/Avalonia](https://github.com/ShareX/Avalonia) | AvaloniaUI/Avalonia | `44a2cafd2b033bcecf4446307cb3c409949adfad` (branch `xerahs/12.2.0`, packages `12.2.1-sharex.1`) | Every `Avalonia.*` package ShareX uses: core, controls, ColorPicker, Fluent theme, Inter font, Skia, Win32, X11, Wayland, FreeDesktop, Native (macOS). The Cross-platform workflow builds them from this commit (`AVALONIA_FORK_REF` in `.github/workflows/avalonia-packages.yml`) |
 | [ShareX/XamlX](https://github.com/ShareX/XamlX) | kekekeks/XamlX | `d7e37ca` | The XAML compiler that compiles `.axaml` at build time (Avalonia's `external/XamlX` submodule) |
 | [ShareX/Avalonia.DBus](https://github.com/ShareX/Avalonia.DBus) | AvaloniaUI/Avalonia.DBus | `cada3ec` | D-Bus inside `Avalonia.FreeDesktop` on Linux (Avalonia's `external/Avalonia.DBus` submodule) |
 | [ShareX/MicroCom](https://github.com/ShareX/MicroCom) | kekekeks/MicroCom | `76785ef` (0.11.6) | `MicroCom.Runtime`, the COM interop under `Avalonia.Native` and `Avalonia.Win32` |
@@ -92,14 +92,14 @@ On McoreD's machine the forks are cloned next to this repository (`../Avalonia`,
 
 ## Versions only go up
 
-`cross-platform` always has the latest versions. A merge or a fix never lowers a package, SDK or application version below what either side had, and `cross-platform` is never left behind `develop`. When `develop` moves to a newer Avalonia, move our fork to that release first (a new `xerahs/<version>` branch with our patches on top, packaged one patch number above it, so `12.2.0` becomes `12.2.1-sharex.1`), then merge. Do not merge by keeping the older fork.
+A merge or a fix never lowers a package, SDK or application version below what either side had. When ShareX moves to a newer Avalonia, move our fork to that release first (a new `xerahs/<version>` branch with our patches on top, packaged one patch number above it, so `12.2.0` becomes `12.2.1-sharex.1`), then merge. Do not merge by keeping the older fork.
 
 ## Checks before pushing
 
 - `dotnet build ShareX.sln -c Release -p:Platform=x64` passes and every test project passes.
 - Shared projects treat CA1416 as an error. Never suppress it with `#pragma`, `[SuppressMessage]` or `NoWarn` in shared code.
 - The `Cross-platform` workflow builds, tests and packages on Windows, Linux and macOS and launches the packaged application. It runs only when started by hand (the `publish-release` skill), never on push; run it after changes that Linux tests cannot prove, and keep it green.
-- The Windows application keeps opening and running from Visual Studio without extra steps.
+- The Windows application keeps opening and running from Visual Studio, once the Avalonia packages are in place ([docs/cross-platform.md](docs/cross-platform.md#building)).
 
 ## Other rules
 
