@@ -57,10 +57,10 @@ internal static class PinToScreenGeometry
         return new PixelPoint(imageOrigin.X - inset, imageOrigin.Y - inset);
     }
 
-    public static PixelPoint GetInitialPosition(ScreenInfo? screen, Size logicalSize, ImageContentAlignment placement, int offset)
+    public static PixelPoint GetInitialPosition(ScreenInfo? screen, Size logicalSize, ImageContentAlignment placement, int offset, double? positionScaling = null)
     {
-        double scaling = NormalizeScaling(screen?.ScaleFactor ?? 1);
         if (screen == null) return default;
+        double scaling = NormalizeScaling(positionScaling ?? screen.ScaleFactor);
 
         System.Drawing.Size size = new(
             Math.Max(1, (int)Math.Ceiling(logicalSize.Width * scaling)),
