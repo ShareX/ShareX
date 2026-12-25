@@ -260,31 +260,62 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Duration and a filmstrip through FFmpeg, for systems without video playback.</summary>
-    private async Task LoadFramePreviewAsync(string file, CancellationToken token)
+    private Task LoadFramePreviewAsync(string file, CancellationToken token) =>
+        LoadFramePreviewAsync(file, token, _service.GetDurationAsync, _service.GetFrameAsync, bytes =>
+        {
+            using MemoryStream stream = new(bytes);
+            return new Bitmap(stream);
+        });
+
+    internal async Task LoadFramePreviewAsync(
+        string file,
+        CancellationToken token,
+        Func<string, CancellationToken, Task<double>> getDuration,
+        Func<string, double, CancellationToken, Task<byte[]>> getFrame,
+        Func<byte[], Bitmap?> decodeBitmap)
     {
         if (!CheckSupport()) return;
-        double duration = await _service.GetDurationAsync(file, token);
+        double duration = await getDuration(file, token);
         token.ThrowIfCancellationRequested();
         if (!CheckSupport()) return;
-        Duration = duration;
-        End = duration;
-        Position = 0;
+        _updatingPlaybackPosition = true;
+        try
+        {
+            Duration = duration;
+            End = duration;
+            Position = 0;
+        }
+        finally { _updatingPlaybackPosition = false; }
         // A fixed number of sparse input seeks bounds work even for hours-long recordings.
         for (int i = 0; i < 12; i++)
         {
             if (!CheckSupport()) return;
             double position = duration * i / 12;
-            byte[] bytes = await _service.GetFrameAsync(file, position, token);
-            token.ThrowIfCancellationRequested();
-            if (!CheckSupport()) return;
-            using MemoryStream stream = new(bytes);
-            Bitmap bitmap = new(stream);
-            _thumbnails.Add(new(position, bitmap));
-            OnPropertyChanged(nameof(Thumbnails));
-            if (Preview == null)
+            try
             {
-                Preview = bitmap;
-                PreviewText = Strings.VideoTrimmer_CachedPreview;
+                byte[] bytes = await getFrame(file, position, token);
+                token.ThrowIfCancellationRequested();
+                if (!CheckSupport()) return;
+                Bitmap? bitmap = decodeBitmap(bytes);
+                if (bitmap != null)
+                {
+                    _thumbnails.Add(new(position, bitmap));
+                    OnPropertyChanged(nameof(Thumbnails));
+                    if (Preview == null)
+                    {
+                        Preview = bitmap;
+                        PreviewText = Strings.VideoTrimmer_CachedPreview;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                token.ThrowIfCancellationRequested();
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
