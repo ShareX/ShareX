@@ -1192,6 +1192,18 @@ public class PortalRecordingTests
             ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(new ScreenRecordingRequest(), Monitor, new PlatformSize(3840, 2161)));
 
     [Fact]
+    public void NonOverlappingRegionIsRejectedInsteadOfRecordingFullMonitor()
+    {
+        // Request targets a second monitor starting at x=3072 while the portal restored the primary monitor at x=0..3072.
+        ScreenRecordingRequest request = new ScreenRecordingRequest { Region = new PlatformRectangle(3200, 100, 800, 600) };
+
+        Assert.False(ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.TryGetCrop(request, Monitor, new PlatformSize(3840, 2160), out PlatformRectangle crop));
+        Assert.Equal(PlatformRectangle.Empty, crop);
+        Assert.Throws<InvalidOperationException>(() =>
+            ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(request, Monitor, new PlatformSize(3840, 2160)));
+    }
+
+    [Fact]
     public void RegionIsScaledToStreamPixels()
     {
         // 125%: a 960x560 region at (320, 320) in compositor coordinates is 1200x700 stream pixels at (400, 400).

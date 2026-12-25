@@ -66,10 +66,25 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
     public void Start()
     {
         screenCast = Task.Run(() => PortalScreenCast.StartAsync(request.DrawCursor, CancellationToken.None)).GetAwaiter().GetResult();
-        uint node = screenCast.Stream.NodeId;
+        PlatformSize frame = ProbeFrameSize(screenCast.Stream.NodeId) ?? throw new InvalidOperationException("The shared screen sent no video frames.");
 
-        PlatformSize frame = ProbeFrameSize(node) ?? throw new InvalidOperationException("The shared screen sent no video frames.");
-        PlatformRectangle crop = GetCrop(request, screenCast.Stream, frame);
+        if (!TryGetCrop(request, screenCast.Stream, frame, out PlatformRectangle crop))
+        {
+            if (screenCast.UsedRestoreToken)
+            {
+                PortalScreenCast.ClearRestoreToken();
+                Task.Run(() => screenCast.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+                screenCast = Task.Run(() => PortalScreenCast.StartAsync(request.DrawCursor, useRestoreToken: false, CancellationToken.None)).GetAwaiter().GetResult();
+                frame = ProbeFrameSize(screenCast.Stream.NodeId) ?? throw new InvalidOperationException("The shared screen sent no video frames.");
+            }
+
+            if (!TryGetCrop(request, screenCast.Stream, frame, out crop))
+            {
+                throw new InvalidOperationException("The selected recording region does not overlap the shared monitor.");
+            }
+        }
+
+        uint node = screenCast.Stream.NodeId;
 
         if (File.Exists(PipePath))
         {
@@ -209,13 +224,19 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
     /// as I420 requires. Scales compositor logical regions to stream pixels, while leaving regions already in physical pixels
     /// (for example XWayland on a fractionally scaled desktop) unscaled so scaling is never applied twice.
     /// </summary>
-    internal static PlatformRectangle GetCrop(ScreenRecordingRequest request, ScreenCastStream stream, PlatformSize frame)
+    internal static PlatformRectangle GetCrop(ScreenRecordingRequest request, ScreenCastStream stream, PlatformSize frame) =>
+        TryGetCrop(request, stream, frame, out PlatformRectangle crop)
+            ? crop
+            : throw new InvalidOperationException("The selected recording region does not overlap the shared monitor.");
+
+    internal static bool TryGetCrop(ScreenRecordingRequest request, ScreenCastStream stream, PlatformSize frame, out PlatformRectangle result)
     {
         PlatformRectangle full = new PlatformRectangle(0, 0, frame.Width & ~1, frame.Height & ~1);
 
         if (request.Region.IsEmpty || stream.Position is not PlatformPoint origin || stream.Size is not PlatformSize size || size.Width <= 0 || size.Height <= 0)
         {
-            return full;
+            result = full;
+            return true;
         }
 
         double streamScaleX = frame.Width / (double)size.Width;
@@ -249,7 +270,14 @@ internal sealed partial class PipeWireRecordingSource : IScreenRecordingSource
         int width = crop.Width & ~1;
         int height = crop.Height & ~1;
 
-        return crop.IsEmpty || width < 2 || height < 2 ? full : crop with { Width = width, Height = height };
+        if (crop.IsEmpty || width < 2 || height < 2)
+        {
+            result = PlatformRectangle.Empty;
+            return false;
+        }
+
+        result = crop with { Width = width, Height = height };
+        return true;
     }
 
     private static bool IsRegionInPhysicalPixels(

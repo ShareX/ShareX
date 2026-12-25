@@ -53,18 +53,25 @@ internal sealed class PortalScreenCast : IAsyncDisposable
 
     private readonly string sessionHandle;
 
-    private PortalScreenCast(string sessionHandle, ScreenCastStream stream)
+    private PortalScreenCast(string sessionHandle, ScreenCastStream stream, bool usedRestoreToken)
     {
         this.sessionHandle = sessionHandle;
         Stream = stream;
+        UsedRestoreToken = usedRestoreToken;
     }
 
     public ScreenCastStream Stream { get; }
 
+    public bool UsedRestoreToken { get; }
+
     public static Task<uint?> GetVersionAsync() => DBusSession.GetPortalVersionAsync(Interface);
 
     /// <summary>Asks the desktop to share one monitor and returns its stream. Throws OperationCanceledException when the user declines.</summary>
-    public static async Task<PortalScreenCast> StartAsync(bool includeCursor, CancellationToken cancellationToken)
+    public static Task<PortalScreenCast> StartAsync(bool includeCursor, CancellationToken cancellationToken) =>
+        StartAsync(includeCursor, useRestoreToken: true, cancellationToken);
+
+    /// <summary>Asks the desktop to share one monitor, optionally skipping the saved restore token so the picker reappears.</summary>
+    public static async Task<PortalScreenCast> StartAsync(bool includeCursor, bool useRestoreToken, CancellationToken cancellationToken)
     {
         string sessionToken = DBusSession.CreateToken();
         PortalResponse created = await DBusSession.CallPortalRequestAsync((bus, token) =>
@@ -92,9 +99,12 @@ internal sealed class PortalScreenCast : IAsyncDisposable
                 ["persist_mode"] = PersistUntilRevoked
             };
 
-            if (ReadRestoreToken() is string restoreToken)
+            bool usedRestoreToken = false;
+
+            if (useRestoreToken && ReadRestoreToken() is string restoreToken)
             {
                 options["restore_token"] = restoreToken;
+                usedRestoreToken = true;
             }
 
             PortalResponse selected = await DBusSession.CallPortalRequestAsync((bus, token) =>
@@ -129,7 +139,7 @@ internal sealed class PortalScreenCast : IAsyncDisposable
                 throw new InvalidOperationException("The ScreenCast portal shared no stream.");
             }
 
-            return new PortalScreenCast(session, list[0]);
+            return new PortalScreenCast(session, list[0], usedRestoreToken);
         }
         catch
         {
@@ -238,6 +248,20 @@ internal sealed class PortalScreenCast : IAsyncDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(TokenPath)!);
             File.WriteAllText(TokenPath, token);
             File.SetUnixFileMode(TokenPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    internal static void ClearRestoreToken()
+    {
+        try
+        {
+            if (File.Exists(TokenPath))
+            {
+                File.Delete(TokenPath);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
