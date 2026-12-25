@@ -1936,6 +1936,33 @@ public class X11WaylandSafetyTests
         Assert.Null(backend.GetClientBounds(handle));
     }
 
+    [Fact]
+    public void WindowShape_SkipsX11CallsOnDefaultWaylandSessions()
+    {
+        PlatformInfo wayland = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Hyprland, "Hyprland", false);
+        PlatformInfo x11 = new(OperatingSystemKind.Linux, DisplayServer.X11, DesktopEnvironment.Xfce, "XFCE", false);
+
+        Assert.True(LinuxWindowService.ShouldSkipX11WindowShape(wayland, null));
+        Assert.True(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "0"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "1"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "true"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(x11, null));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(null, null));
+
+        string? previous = Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND");
+        try
+        {
+            Environment.SetEnvironmentVariable("SHAREX_DISABLE_WAYLAND", null);
+            LinuxWindowService service = new(wayland, new RecordingRunner());
+            Assert.False(service.SetOverlayStyle(0x12345, clickThrough: true));
+            Assert.False(service.SetWindowShape(0x12345, [new PlatformRectangle(0, 0, 10, 10)]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SHAREX_DISABLE_WAYLAND", previous);
+        }
+    }
+
     [LinuxFact]
     public void X11Display_HandlesInvalidAndBogusWindowHandlesWithoutCrashing()
     {
