@@ -11,6 +11,9 @@ on:
       - "**/*.gitignore"
       - "**/*.gitattributes"
 
+permissions:
+  contents: read
+
 jobs:
   avalonia-packages:
     name: Avalonia
