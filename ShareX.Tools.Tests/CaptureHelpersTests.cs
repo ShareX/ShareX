@@ -53,6 +53,45 @@ public sealed class CaptureHelpersTests
         }
     }
 
+    [Theory]
+    [InlineData("GameWindowClass", true)]
+    [InlineData("Progman", false)]
+    [InlineData("WorkerW", false)]
+    public void IsActiveWindowFullscreenHandlesUntitledWindowsAndExcludesDesktop(string className, bool expected)
+    {
+        PlatformRectangle screenBounds = new(0, 0, 1920, 1080);
+        WindowDetails details = new(42, string.Empty, className, "game", "game.exe", 42, screenBounds, screenBounds, [], [], false, null);
+        PlatformInfo info = new(OperatingSystemKind.Windows, DisplayServer.Unknown, DesktopEnvironment.Unknown, "Unknown", false);
+        ScreenInfo[] screens = [new("main", "main", screenBounds, screenBounds, true, 1)];
+        PlatformServices.Initialize(new StubPlatform(info, new StubWindowService([], 42, null), new StubWindowManagementService(details), new StubScreenCaptureService(screens)));
+        try
+        {
+            Assert.Equal(expected, CaptureHelpers.IsActiveWindowFullscreen());
+        }
+        finally
+        {
+            PlatformServices.Shutdown();
+        }
+    }
+
+    [Fact]
+    public void IsActiveWindowFullscreenUsesActiveWindowOutsideWindows()
+    {
+        PlatformRectangle screenBounds = new(0, 0, 1920, 1080);
+        PlatformWindow activeWindow = new(7, "Video", "mpv", 7, screenBounds, false);
+        PlatformInfo info = new(OperatingSystemKind.Linux, DisplayServer.X11, DesktopEnvironment.Unknown, "Unknown", false);
+        ScreenInfo[] screens = [new("main", "main", screenBounds, screenBounds, true, 1)];
+        PlatformServices.Initialize(new StubPlatform(info, new StubWindowService([], 7, activeWindow), new StubWindowManagementService(null), new StubScreenCaptureService(screens)));
+        try
+        {
+            Assert.True(CaptureHelpers.IsActiveWindowFullscreen());
+        }
+        finally
+        {
+            PlatformServices.Shutdown();
+        }
+    }
+
     private sealed class StubScreenCaptureService(IReadOnlyList<ScreenInfo> screens) : IScreenCaptureService
     {
         public FeatureSupport Support => FeatureSupport.Supported;
