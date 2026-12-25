@@ -617,6 +617,19 @@ public class LinuxParsingTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task ClipboardGetText_RequestsTextMimeTypeFromWlPaste()
+    {
+        RecordingRunner runner = new("wl-copy", "wl-paste");
+        LinuxClipboardService clipboard = new(Wayland, runner);
+
+        _ = await clipboard.GetTextAsync();
+
+        (string command, IReadOnlyList<string> arguments, _) = Assert.Single(runner.Calls);
+        Assert.Equal("wl-paste", command);
+        Assert.Equal(new[] { "--no-newline", "--type", "text" }, arguments);
+    }
+
+    [Fact]
     public void CaptureBackend_DependsOnSession()
     {
         Assert.Equal(LinuxScreenCaptureService.Backend.X11, LinuxScreenCaptureService.SelectBackend(X11Session, false, false));

@@ -212,7 +212,7 @@ public sealed class LinuxClipboardService : IClipboardService
     {
         (string command, string[] arguments) = ActiveBackend switch
         {
-            Backend.WlClipboard => ("wl-paste", mimeType != null ? new[] { "--no-newline", "--type", mimeType } : new[] { "--no-newline" }),
+            Backend.WlClipboard => ("wl-paste", new[] { "--no-newline", "--type", mimeType ?? "text" }),
             Backend.Xclip => ("xclip", mimeType != null ? new[] { "-selection", "clipboard", "-target", mimeType, "-out" } : new[] { "-selection", "clipboard", "-out" }),
             Backend.Xsel when mimeType == null => ("xsel", new[] { "--clipboard", "--output" }),
             _ => ("", Array.Empty<string>())
