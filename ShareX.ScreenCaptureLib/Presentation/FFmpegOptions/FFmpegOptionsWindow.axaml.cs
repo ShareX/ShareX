@@ -372,7 +372,9 @@ public partial class FFmpegOptionsWindow : Window
         if (_closed || _availability.IsReadingDevices || !RefreshAvailability()) return;
         if (!_availability.GetDeviceActionSupport(RecordingDeviceAction.ListDirectShowDevices).IsSupported)
         {
-            ApplyDevices(Options.FFmpeg.FFmpegPath, null, null, false);
+            IReadOnlyList<FFmpegAudioSource> platformAudioSources = await Task.Run(() => PlatformServices.Current.ScreenRecording.GetAudioSources());
+            if (_closed || !RefreshAvailability()) return;
+            ApplyDevices(Options.FFmpeg.FFmpegPath, null, null, platformAudioSources, false);
             return;
         }
         RefreshDevicesButton.IsEnabled = false;
@@ -380,25 +382,32 @@ public partial class FFmpegOptionsWindow : Window
 
         bool applied = await _availability.TryReadDevicesAsync(ReadDevicesAsync, result =>
         {
-            if (!_closed) ApplyDevices(result.Path, result.Devices, result.Error, selectRecorderDevices);
+            if (!_closed) ApplyDevices(result.Path, result.Devices, result.Error, result.AudioSources, selectRecorderDevices);
         });
         if (_closed) return;
         if (!applied && _availability.Support.IsSupported)
-            ApplyDevices(Options.FFmpeg.FFmpegPath, null, null, false);
+        {
+            IReadOnlyList<FFmpegAudioSource> platformAudioSources = await Task.Run(() => PlatformServices.Current.ScreenRecording.GetAudioSources());
+            if (_closed || !RefreshAvailability()) return;
+            ApplyDevices(Options.FFmpeg.FFmpegPath, null, null, platformAudioSources, false);
+        }
         RefreshAvailability();
     }
 
-    private async Task<(string Path, DirectShowDevices? Devices, Exception? Error)> ReadDevicesAsync()
+    private async Task<(string Path, DirectShowDevices? Devices, Exception? Error, IReadOnlyList<FFmpegAudioSource> AudioSources)> ReadDevicesAsync()
     {
         DirectShowDevices? devices = null;
         Exception? discoveryError = null;
         string ffmpegPath = Options.FFmpeg.FFmpegPath;
+        IReadOnlyList<FFmpegAudioSource> audioSources = [];
 
-        if (File.Exists(ffmpegPath))
+        await Task.Run(() =>
         {
-            await Task.Run(() =>
+            if (_closed) return;
+            audioSources = PlatformServices.Current.ScreenRecording.GetAudioSources();
+
+            if (File.Exists(ffmpegPath) && _availability.GetDeviceActionSupport(RecordingDeviceAction.ListDirectShowDevices).IsSupported)
             {
-                if (_closed || !_availability.GetDeviceActionSupport(RecordingDeviceAction.ListDirectShowDevices).IsSupported) return;
                 try
                 {
                     using FFmpegCLIManager ffmpeg = new(ffmpegPath);
@@ -408,10 +417,10 @@ public partial class FFmpegOptionsWindow : Window
                 {
                     discoveryError = ex;
                 }
-            });
-        }
+            }
+        });
 
-        return (ffmpegPath, devices, discoveryError);
+        return (ffmpegPath, devices, discoveryError, audioSources);
     }
 
     private static FFmpegCaptureDevice LocalizeSource(string device)
@@ -422,7 +431,8 @@ public partial class FFmpegOptionsWindow : Window
         return source;
     }
 
-    private void ApplyDevices(string ffmpegPath, DirectShowDevices? devices, Exception? discoveryError, bool selectRecorderDevices)
+    private void ApplyDevices(string ffmpegPath, DirectShowDevices? devices, Exception? discoveryError,
+        IReadOnlyList<FFmpegAudioSource> platformAudioSources, bool selectRecorderDevices)
     {
         FFmpegCaptureDevice noSource = new(FFmpegCaptureDevice.None.Value, Localization.Strings.FFmpegOptionsWindow_None);
 
@@ -433,7 +443,6 @@ public partial class FFmpegOptionsWindow : Window
         string defaultVideoSource = platformDevices.Count > 0 ? platformDevices[0] : FFmpegCaptureDevice.None.Value;
 
         List<FFmpegCaptureDevice> audioSources = [noSource];
-        IReadOnlyList<FFmpegAudioSource> platformAudioSources = PlatformServices.Current.ScreenRecording.GetAudioSources();
         audioSources.AddRange(platformAudioSources.Select(x => new FFmpegCaptureDevice(x.Value, x.Title)));
 
         if (devices != null)
