@@ -56,6 +56,12 @@ internal sealed class DesktopTrayIconService : ITrayIconService
     private readonly IDisposable? _avaloniaIconRegistration;
     private readonly Avalonia.Threading.DispatcherTimer _singleClickTimer;
     private Avalonia.Threading.DispatcherTimer? _menuRefreshTimer;
+    private sealed class MenuAction(Func<System.Threading.Tasks.Task> execute)
+    {
+        public Func<System.Threading.Tasks.Task> Execute { get; set; } = execute;
+    }
+
+    private readonly System.Collections.Generic.List<MenuAction> _menuActions = new();
     private string? _menuSignature;
     private bool _wasTrayUsable;
     private int _leftClickCount;
@@ -205,7 +211,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
 
     /// <summary>A tray menu item with its submenu already expanded.</summary>
     internal sealed record TrayMenuNode(string Header, bool IsSeparator, bool IsEnabled, bool IsChecked, MainMenuToggleType ToggleType,
-        Func<System.Threading.Tasks.Task>? ExecuteAsync, System.Collections.Generic.IReadOnlyList<TrayMenuNode>? Children);
+        Func<System.Threading.Tasks.Task>? ExecuteAsync, System.Collections.Generic.IReadOnlyList<TrayMenuNode>? Children, string? Id = null);
 
     /// <summary>Keeps the main window reachable and rebuilds changed menus without replacing an unchanged open menu.</summary>
     private void RefreshNativeMenu()
@@ -240,10 +246,13 @@ internal sealed class DesktopTrayIconService : ITrayIconService
 
             if (signature == _menuSignature)
             {
+                int actionIndex = 0;
+                RefreshActions(nodes, ref actionIndex);
                 return;
             }
 
             _menuSignature = signature;
+            _menuActions.Clear();
             Fill(_avaloniaIcon.Menu, nodes);
         }
         catch (Exception e)
@@ -280,7 +289,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
                     .ToList();
             }
 
-            nodes.Add(new TrayMenuNode(header, false, entry.IsEnabled, entry.IsChecked, entry.ToggleType, entry.ExecuteAsync, children));
+            nodes.Add(new TrayMenuNode(header, false, entry.IsEnabled, entry.IsChecked, entry.ToggleType, entry.ExecuteAsync, children, entry.Id));
         }
 
         return nodes;
@@ -318,9 +327,29 @@ internal sealed class DesktopTrayIconService : ITrayIconService
     }
 
     private static string Describe(System.Collections.Generic.IReadOnlyList<TrayMenuNode> nodes) => string.Join("|", nodes.Select(node =>
-        node.IsSeparator ? "-" : $"{node.Header}:{node.IsEnabled}:{node.IsChecked}:{node.ToggleType}" + (node.Children != null ? "[" + Describe(node.Children) + "]" : "")));
+        node.IsSeparator ? "-" : $"{node.Id}:{node.Header}:{node.IsEnabled}:{node.IsChecked}:{node.ToggleType}:{node.ExecuteAsync != null}" + (node.Children != null ? "[" + Describe(node.Children) + "]" : "")));
 
-    private static void Fill(Avalonia.Controls.NativeMenu menu, System.Collections.Generic.IReadOnlyList<TrayMenuNode> nodes)
+    private void RefreshActions(System.Collections.Generic.IReadOnlyList<TrayMenuNode> nodes, ref int index)
+    {
+        foreach (TrayMenuNode node in nodes)
+        {
+            if (node.IsSeparator)
+            {
+                continue;
+            }
+
+            if (node.Children != null)
+            {
+                RefreshActions(node.Children, ref index);
+            }
+            else if (node.ExecuteAsync != null && index < _menuActions.Count)
+            {
+                _menuActions[index++].Execute = node.ExecuteAsync;
+            }
+        }
+    }
+
+    private void Fill(Avalonia.Controls.NativeMenu menu, System.Collections.Generic.IReadOnlyList<TrayMenuNode> nodes)
     {
         menu.Items.Clear();
 
@@ -352,8 +381,9 @@ internal sealed class DesktopTrayIconService : ITrayIconService
             }
             else if (node.ExecuteAsync != null)
             {
-                Func<System.Threading.Tasks.Task> execute = node.ExecuteAsync;
-                item.Click += async (_, _) => await execute();
+                MenuAction action = new(node.ExecuteAsync);
+                _menuActions.Add(action);
+                item.Click += async (_, _) => await action.Execute();
             }
 
             menu.Items.Add(item);

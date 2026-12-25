@@ -167,9 +167,10 @@ internal sealed class MainMenuBuilder
             {
                 PlatformWindow selectedWindow = window;
                 string title = selectedWindow.Title.Truncate(50, "...");
-                items.Add(Item(title, string.Empty,
+                items.Add(new MainMenuEntry(title, string.Empty,
                     () => new CaptureWindow(new IntPtr(selectedWindow.Handle)).Capture(!_trayMenu),
-                    bitmapIcon: GetWindowIcon(selectedWindow)));
+                    bitmapIcon: GetWindowIcon(selectedWindow),
+                    id: $"window:{selectedWindow.Handle}"));
             }
         }
         catch (Exception e)
@@ -207,8 +208,9 @@ internal sealed class MainMenuBuilder
         {
             Rectangle bounds = screens[i].Bounds;
             string label = $"{i + 1}. {bounds.Width}x{bounds.Height}";
-            items.Add(Item(label, i == 0 ? AppIcons.Monitor : AppIcons.Monitor,
-                () => new CaptureMonitor(bounds).Capture(!_trayMenu)));
+            items.Add(new MainMenuEntry(label, AppIcons.Monitor,
+                () => new CaptureMonitor(bounds).Capture(!_trayMenu),
+                id: $"monitor:{bounds.X},{bounds.Y},{bounds.Width},{bounds.Height}"));
         }
 
         return items;
