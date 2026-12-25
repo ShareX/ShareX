@@ -115,6 +115,23 @@ public class CupsPrintTests : IDisposable
         Assert.Contains("does not exist", error.Message);
     }
 
+    [UnixFact]
+    public void PrintTempDirectoryIsOwnerOnly()
+    {
+        RecordingRunner runner = new("lp");
+        CupsPrintService service = new CupsPrintService(runner, LinuxDistribution.Unknown, _ => null, temp);
+        UnixFileMode? observedMode = null;
+
+        service.Print(new PrintOptions(), "Secret", (_, _) =>
+        {
+            string dir = Assert.Single(Directory.GetDirectories(temp));
+            observedMode = File.GetUnixFileMode(dir);
+            return new PrintedPage(new PixelBuffer(1, 1), false);
+        });
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, observedMode);
+    }
+
     [Fact]
     public void MissingLpNamesThePackage()
     {

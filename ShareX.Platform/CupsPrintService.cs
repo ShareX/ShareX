@@ -91,7 +91,14 @@ public sealed class CupsPrintService : IPrintService
     {
         PrintPageSetup setup = GetPageSetup(options);
         string directory = Path.Combine(temporaryDirectory, "sharex-print-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD())
+        {
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        else
+        {
+            Directory.CreateDirectory(directory);
+        }
 
         try
         {
