@@ -2084,7 +2084,7 @@ namespace ShareX
 
             if (autoHideMainWindow)
             {
-                MainWindowIntegration.Hide();
+                MainWindowIntegration.Hide(temporary: true);
                 await Task.Delay(250);
             }
 

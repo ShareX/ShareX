@@ -57,6 +57,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
     private readonly Avalonia.Threading.DispatcherTimer _singleClickTimer;
     private Avalonia.Threading.DispatcherTimer? _menuRefreshTimer;
     private string? _menuSignature;
+    private bool _wasTrayUsable;
     private int _leftClickCount;
     private bool _disposed;
     public event Action? RightButtonDown;
@@ -216,8 +217,14 @@ internal sealed class DesktopTrayIconService : ITrayIconService
 
         try
         {
-            if (!ApplicationLifecycle.IsClosing && MainWindowIntegration.IsInitialized &&
-                !MainWindowIntegration.IsVisible && !ApplicationState.IsTrayUsable)
+            bool showTray = ApplicationState.SettingsOrNull?.ShowTray == true;
+            bool trayAreaSupported = PlatformServices.Current.Tray.IconAreaSupport.IsSupported;
+            bool trayUsable = showTray && trayAreaSupported;
+            bool lostTray = _wasTrayUsable && showTray && !trayAreaSupported;
+            _wasTrayUsable = trayUsable;
+
+            if (lostTray && !ApplicationLifecycle.IsClosing && MainWindowIntegration.IsInitialized &&
+                !MainWindowIntegration.IsVisible && !MainWindowIntegration.IsTemporarilyHidden)
             {
                 MainWindowIntegration.Activate();
             }
