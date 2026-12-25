@@ -93,13 +93,20 @@ internal static class ToolbarHotkeyHelper
             : hotkey.Trim();
     }
 
-    public static string Format(Key key, KeyModifiers modifiers)
+    public static string Format(Key key, KeyModifiers modifiers) => Format(key, modifiers, CommandModifier);
+
+    internal static string Format(Key key, KeyModifiers modifiers, KeyModifiers commandModifier)
     {
         List<string> parts = new();
 
-        if (modifiers.HasFlag(CommandModifier))
+        if (modifiers.HasFlag(commandModifier))
         {
             parts.Add("Ctrl");
+        }
+
+        if (modifiers.HasFlag(KeyModifiers.Control) && commandModifier != KeyModifiers.Control)
+        {
+            parts.Add("Control");
         }
 
         if (modifiers.HasFlag(KeyModifiers.Shift))
@@ -112,7 +119,7 @@ internal static class ToolbarHotkeyHelper
             parts.Add("Alt");
         }
 
-        if (modifiers.HasFlag(KeyModifiers.Meta) && CommandModifier != KeyModifiers.Meta)
+        if (modifiers.HasFlag(KeyModifiers.Meta) && commandModifier != KeyModifiers.Meta)
         {
             parts.Add("Meta");
         }
