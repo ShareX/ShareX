@@ -348,7 +348,7 @@ namespace ShareX.HelpersLib
             }
 
             IReadOnlyList<PlatformWindow> windows = PlatformServices.Current.Windows.GetWindows();
-            PlatformWindow window = windows.FirstOrDefault(x => x.Title == title) ??
+            PlatformWindow window = windows.FirstOrDefault(x => string.Equals(x.Title, title, StringComparison.OrdinalIgnoreCase)) ??
                 windows.FirstOrDefault(x => x.Title.Contains(title, StringComparison.InvariantCultureIgnoreCase));
             return window != null ? new IntPtr(window.Handle) : IntPtr.Zero;
         }
