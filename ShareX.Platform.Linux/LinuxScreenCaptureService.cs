@@ -82,11 +82,11 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
     /// Window capture works wherever ShareX can list windows (X11, Hyprland, sway) and capture a region: it captures the window's
     /// rectangle as it is on screen. Through the portal that is the window's part of a whole-desktop screenshot. Transparency, client area only and the other Windows extras are not available.
     /// </summary>
-    internal static bool SupportsDirectActiveWindow(PlatformInfo info, bool hasCaptureBackend) =>
-        info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Kde &&
+    internal static bool SupportsDirectActiveWindow(PlatformInfo info, bool hasCaptureBackend, bool kwinAvailable = true) =>
+        kwinAvailable && info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Kde &&
         !info.IsSandboxed && hasCaptureBackend;
 
-    private bool CanCaptureActiveWindow => SupportsDirectActiveWindow(info, ActiveBackend != Backend.None);
+    private bool CanCaptureActiveWindow => SupportsDirectActiveWindow(info, ActiveBackend != Backend.None, DBus.KWinScreenShot.IsAvailable);
 
     public ScreenCaptureFeatures Features =>
         (windows != null && windows.Support.IsSupported && ActiveBackend != Backend.None ? ScreenCaptureFeatures.Window : ScreenCaptureFeatures.None) |
@@ -149,13 +149,18 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
 
         if (request.Mode == ScreenCaptureMode.ActiveWindow)
         {
-            if (!CanCaptureActiveWindow)
+            if (CanCaptureActiveWindow &&
+                await DBus.KWinScreenShot.TryCaptureActiveWindowAsync(request, cancellationToken).ConfigureAwait(false) is Imaging.PixelBuffer pixels)
+            {
+                return new ScreenCaptureResult(pixels, new PlatformRectangle(0, 0, pixels.Width, pixels.Height), "KWin ScreenShot2 active window");
+            }
+
+            if ((Features & ScreenCaptureFeatures.Window) == 0)
             {
                 throw new PlatformNotSupportedException(GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).Reason);
             }
 
-            Imaging.PixelBuffer pixels = await DBus.KWinScreenShot.CaptureActiveWindowAsync(request, cancellationToken).ConfigureAwait(false);
-            return new ScreenCaptureResult(pixels, new PlatformRectangle(0, 0, pixels.Width, pixels.Height), "KWin ScreenShot2 active window");
+            request = ToRegionRequest(request);
         }
 
         if (request.Mode == ScreenCaptureMode.Window)

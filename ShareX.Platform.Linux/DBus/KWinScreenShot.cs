@@ -84,6 +84,29 @@ internal static class KWinScreenShot
             ["native-resolution"] = true
         }, preserveAlpha: false, cancellationToken);
 
+    /// <summary>Captures the active window via KWin. Returns null and marks KWin unavailable on refusal or missing interface.</summary>
+    public static async Task<PixelBuffer?> TryCaptureActiveWindowAsync(ScreenCaptureRequest request, CancellationToken cancellationToken)
+    {
+        if (unavailable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await CaptureActiveWindowAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DBusErrorReplyException e) when (e.ErrorName != "org.kde.KWin.ScreenShot2.Error.Cancelled")
+        {
+            unavailable = true;
+            return null;
+        }
+        catch (Exception e) when (e is InvalidDataException or TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public static async Task<PixelBuffer> CaptureActiveWindowAsync(ScreenCaptureRequest request, CancellationToken cancellationToken)
     {
         DBusConnection bus = await DBusSession.GetConnectionAsync(cancellationToken).ConfigureAwait(false);

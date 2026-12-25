@@ -11,6 +11,7 @@ public class KWinActiveWindowTests
         PlatformInfo kde = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Kde, "KDE", false);
         Assert.True(LinuxScreenCaptureService.SupportsDirectActiveWindow(kde, hasCaptureBackend: true));
         Assert.False(LinuxScreenCaptureService.SupportsDirectActiveWindow(kde, hasCaptureBackend: false));
+        Assert.False(LinuxScreenCaptureService.SupportsDirectActiveWindow(kde, hasCaptureBackend: true, kwinAvailable: false));
 
         var service = new LinuxScreenCaptureService(kde, new RecordingRunner());
         Assert.False(service.GetFeatureSupport(ScreenCaptureFeatures.Window).IsSupported);
