@@ -30,6 +30,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using ShareX.AvaloniaUI.Theming;
+using ShareX.AvaloniaUI.Windows;
 using ShareX.HelpersLib;
 
 namespace ShareX.Tools;
@@ -55,9 +56,10 @@ public partial class MonitorTestWindow : Window
 
         if (screen != null)
         {
+            double positionScaling = WindowScaling.GetPositionScaling(screen.Scaling);
             Position = screen.Bounds.Position;
-            Width = screen.Bounds.Width / screen.Scaling;
-            Height = screen.Bounds.Height / screen.Scaling;
+            Width = screen.Bounds.Width / positionScaling;
+            Height = screen.Bounds.Height / positionScaling;
         }
 
         Activate();
