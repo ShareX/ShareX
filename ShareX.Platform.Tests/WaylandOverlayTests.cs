@@ -416,4 +416,30 @@ public sealed class WaylandOverlayTests
         x = y = w = h = 0;
         return false;
     }
+
+    [LinuxFact]
+    public void SignalWake_DoesNotWriteAfterWakeFdIsClosed()
+    {
+        int fd = WaylandLayerOverlayWindow.CreateWakeFdForTest();
+        Assert.True(fd >= 0);
+
+        WaylandLayerOverlayWindow window = WaylandLayerOverlayWindow.CreateForTest(fd);
+        Assert.True(window.SignalWake());
+
+        window.CloseWakeFd();
+        window.CloseWakeFd();
+        Assert.False(window.SignalWake());
+    }
+
+    [Fact]
+    public void TryRaiseClosedByCompositor_FiresAtMostOnce()
+    {
+        WaylandLayerOverlayWindow window = WaylandLayerOverlayWindow.CreateForTest(-1);
+        int closedCount = 0;
+        window.ClosedByCompositor += () => closedCount++;
+
+        Assert.True(window.TryRaiseClosedByCompositor());
+        Assert.False(window.TryRaiseClosedByCompositor());
+        Assert.Equal(1, closedCount);
+    }
 }
