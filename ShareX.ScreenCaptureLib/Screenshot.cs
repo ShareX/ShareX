@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -23,14 +23,24 @@
 
 #endregion License Information (GPL v3)
 
+#nullable enable
+
 using ShareX.HelpersLib;
+using ShareX.Platform;
+using ShareX.Platform.Imaging;
+using SkiaSharp;
 using System;
 using System.Drawing;
-using Bitmap = SkiaSharp.SKBitmap;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ShareX.ScreenCaptureLib
 {
-    public partial class Screenshot
+    /// <summary>
+    /// Screen, monitor and window capture with ShareX's capture settings, on top of <see cref="IScreenCaptureService"/>. Options a
+    /// platform does not implement (see <see cref="IScreenCaptureService.Features"/>) are ignored there.
+    /// </summary>
+    public class Screenshot
     {
         public bool CaptureCursor { get; set; } = false;
         public bool CaptureClientArea { get; set; } = false;
@@ -40,129 +50,201 @@ namespace ShareX.ScreenCaptureLib
         public bool AutoHideTaskbar { get; set; } = false;
         public bool HDRScreenshotColorCorrection { get; set; } = false;
 
-        public Bitmap CaptureRectangle(Rectangle rect)
+        private static IScreenCaptureService Service => PlatformServices.Current.ScreenCapture;
+
+        public Task<SKBitmap?> CaptureRectangleAsync(Rectangle rect, CancellationToken cancellationToken = default)
         {
-            if (RemoveOutsideScreenArea)
+            if (rect.Width <= 0 || rect.Height <= 0)
             {
-                Rectangle bounds = CaptureHelpers.GetScreenBounds();
-                rect = Rectangle.Intersect(bounds, rect);
+                return Task.FromResult<SKBitmap?>(null);
             }
 
-            return CaptureRectangleNative(rect, CaptureCursor);
-        }
-
-        public Bitmap CaptureFullscreen()
-        {
-            Rectangle bounds = CaptureHelpers.GetScreenBounds();
-
-            return CaptureRectangle(bounds);
-        }
-
-        public Bitmap CaptureWindow(IntPtr handle)
-        {
-            if (handle.ToInt32() > 0)
+            return CaptureAsync(CreateRequest() with
             {
-                Rectangle rect;
+                Mode = ScreenCaptureMode.Region,
+                Region = new PlatformRectangle(rect.X, rect.Y, rect.Width, rect.Height)
+            }, cancellationToken);
+        }
 
-                if (CaptureClientArea)
-                {
-                    rect = NativeMethods.GetClientRect(handle);
-                }
-                else
-                {
-                    rect = CaptureHelpers.GetWindowRectangle(handle);
-                }
+        public Task<SKBitmap?> CaptureFullscreenAsync(CancellationToken cancellationToken = default)
+        {
+            // Ask the platform for the full desktop directly: on GNOME and KDE Wayland the platform has no screen
+            // layout of its own, and passing Avalonia's logical screen bounds as a region would crop scaled displays.
+            return CaptureAsync(CreateFullscreenRequest(), cancellationToken);
+        }
 
-                bool isTaskbarHide = false;
+        public Task<SKBitmap?> CaptureActiveMonitorAsync(CancellationToken cancellationToken = default)
+        {
+            int screenCount = DesktopScreen.AllScreens.Length;
+            Rectangle bounds = screenCount <= 1 ? Rectangle.Empty : CaptureHelpers.GetActiveScreenBounds();
+            ScreenCaptureRequest request = CreateActiveMonitorRequest(screenCount, bounds);
+            return CaptureAsync(request, cancellationToken);
+        }
 
-                try
-                {
-                    if (AutoHideTaskbar)
-                    {
-                        isTaskbarHide = NativeMethods.SetTaskbarVisibilityIfIntersect(false, rect);
-                    }
+        internal ScreenCaptureRequest CreateFullscreenRequest() => CreateRequest() with { Mode = ScreenCaptureMode.FullScreen };
 
-                    return CaptureRectangle(rect);
-                }
-                finally
-                {
-                    if (isTaskbarHide)
-                    {
-                        NativeMethods.SetTaskbarVisibility(true);
-                    }
-                }
+        internal ScreenCaptureRequest CreateActiveMonitorRequest(int screenCount, Rectangle activeBounds)
+        {
+            if (screenCount <= 1 || activeBounds.IsEmpty)
+            {
+                return CreateFullscreenRequest();
             }
 
-            return null;
+            return CreateRequest() with
+            {
+                Mode = ScreenCaptureMode.Region,
+                Region = new PlatformRectangle(activeBounds.X, activeBounds.Y, activeBounds.Width, activeBounds.Height)
+            };
         }
 
-        public Bitmap CaptureActiveWindow()
+        public Task<SKBitmap?> CaptureWindowAsync(IntPtr handle, CancellationToken cancellationToken = default) =>
+            CaptureWindowAsync(handle, transparent: false, cancellationToken);
+
+        public Task<SKBitmap?> CaptureActiveWindowAsync(CancellationToken cancellationToken = default) =>
+            CaptureActiveWindowAsync(transparent: false, cancellationToken);
+
+        /// <summary>The window with its transparent corners and, with <see cref="CaptureShadow"/>, its shadow, where the platform supports it.</summary>
+        public Task<SKBitmap?> CaptureWindowTransparentAsync(IntPtr handle, CancellationToken cancellationToken = default) =>
+            CaptureWindowAsync(handle, transparent: true, cancellationToken);
+
+        public Task<SKBitmap?> CaptureActiveWindowTransparentAsync(CancellationToken cancellationToken = default) =>
+            CaptureActiveWindowAsync(transparent: true, cancellationToken);
+
+        // Synchronous forms for callers that cannot await. Windows captures complete synchronously; elsewhere these block the caller
+        // while the platform captures, which may launch a helper program, so prefer the async methods.
+        public SKBitmap? CaptureRectangle(Rectangle rect) => CaptureRectangleAsync(rect).GetAwaiter().GetResult();
+
+        public SKBitmap? CaptureFullscreen() => CaptureFullscreenAsync().GetAwaiter().GetResult();
+
+        public SKBitmap? CaptureActiveMonitor() => CaptureActiveMonitorAsync().GetAwaiter().GetResult();
+
+        public SKBitmap? CaptureWindow(IntPtr handle) => CaptureWindowAsync(handle).GetAwaiter().GetResult();
+
+        public SKBitmap? CaptureActiveWindow() => CaptureActiveWindowAsync().GetAwaiter().GetResult();
+
+        public SKBitmap? CaptureWindowTransparent(IntPtr handle) => CaptureWindowTransparentAsync(handle).GetAwaiter().GetResult();
+
+        /// <summary>
+        /// Recaptures <paramref name="handle"/> with its rounded corners and shadow, then keeps the opaque pixels of
+        /// <paramref name="windowImage"/> (the region capture of <paramref name="windowRectangle"/>, annotations included).
+        /// Null when the window moved or this system cannot do it.
+        /// </summary>
+        public SKBitmap? CaptureWindowTransparent(IntPtr handle, SKBitmap windowImage, Rectangle windowRectangle)
         {
-            IntPtr handle = NativeMethods.GetForegroundWindow();
+            PixelBuffer? interior = PlatformImageConverter.ToPixelBuffer(windowImage);
 
-            return CaptureWindow(handle);
-        }
-
-        public Bitmap CaptureActiveMonitor()
-        {
-            Rectangle bounds = CaptureHelpers.GetActiveScreenBounds();
-
-            return CaptureRectangle(bounds);
-        }
-
-        private Bitmap CaptureRectangleNative(Rectangle rect, bool captureCursor = false)
-        {
-            IntPtr handle = NativeMethods.GetDesktopWindow();
-            return CaptureRectangleNative(handle, rect, captureCursor);
-        }
-
-        private Bitmap CaptureRectangleNative(IntPtr handle, Rectangle rect, bool captureCursor = false)
-        {
-            if (rect.Width == 0 || rect.Height == 0)
+            if (interior == null || !PlatformServices.IsInitialized)
             {
                 return null;
             }
 
-            if (HDRScreenshotColorCorrection)
-            {
-                Bitmap bitmap = CaptureRectangleGDI(handle, rect, false);
+            ScreenCaptureResult? result = Service.CaptureWindowPreservingInterior(
+                handle.ToInt64(),
+                interior,
+                new PlatformRectangle(windowRectangle.X, windowRectangle.Y, windowRectangle.Width, windowRectangle.Height),
+                CaptureShadow,
+                ShadowOffset,
+                AutoHideTaskbar);
 
-                try
-                {
-                    HDRScreenCapture.ApplyColorCorrection(bitmap, rect);
-                }
-                catch (Exception e)
-                {
-                    DebugHelper.WriteException(e, "HDR screenshot color correction failed.");
-                }
-
-                if (captureCursor)
-                {
-                    try
-                    {
-                        CursorData cursorData = new CursorData();
-                        cursorData.DrawCursor(bitmap, rect.Location);
-                    }
-                    catch (Exception e)
-                    {
-                        DebugHelper.WriteException(e, "Cursor capture failed.");
-                    }
-                }
-
-                return bitmap;
-            }
-
-            return CaptureRectangleGDI(handle, rect, captureCursor);
+            return result == null ? null : PlatformImageConverter.ToSKBitmap(result);
         }
 
-        private Bitmap CaptureRectangleGDI(IntPtr handle, Rectangle rect, bool captureCursor)
+        public SKBitmap? CaptureActiveWindowTransparent() => CaptureActiveWindowTransparentAsync().GetAwaiter().GetResult();
+
+        private Task<SKBitmap?> CaptureActiveWindowAsync(bool transparent, CancellationToken cancellationToken)
         {
-            return WindowsImageInterop.Capture(rect, captureCursor ? dc =>
+            if (Service.GetFeatureSupport(ScreenCaptureFeatures.ActiveWindow).IsSupported)
             {
-                try { new CursorData().DrawCursor(dc, rect.Location); }
-                catch (Exception exception) { DebugHelper.WriteException(exception, "Cursor capture failed."); }
+                return CaptureAsync(CreateRequest() with
+                {
+                    Mode = ScreenCaptureMode.ActiveWindow,
+                    Window = CreateWindowOptions(transparent)
+                }, cancellationToken);
             }
-            : null, handle);
+
+            return CaptureWindowAsync(GetActiveWindowHandle(), transparent, cancellationToken);
+        }
+
+        private WindowCaptureOptions CreateWindowOptions(bool transparent) => new WindowCaptureOptions
+        {
+            ClientAreaOnly = CaptureClientArea && !transparent,
+            Transparent = transparent,
+            IncludeShadow = CaptureShadow,
+            ShadowOffset = ShadowOffset,
+            HideTaskbar = AutoHideTaskbar
+        };
+
+        private Task<SKBitmap?> CaptureWindowAsync(IntPtr handle, bool transparent, CancellationToken cancellationToken)
+        {
+            if (handle == IntPtr.Zero)
+            {
+                return Task.FromResult<SKBitmap?>(null);
+            }
+
+            return CaptureAsync(CreateRequest() with
+            {
+                Mode = ScreenCaptureMode.Window,
+                WindowHandle = handle.ToInt64(),
+                Window = CreateWindowOptions(transparent)
+            }, cancellationToken);
+        }
+
+        private static IntPtr GetActiveWindowHandle()
+        {
+            PlatformWindow? window = PlatformServices.Current.Windows.GetActiveWindow();
+            return window != null ? (IntPtr)window.Handle : IntPtr.Zero;
+        }
+
+        private ScreenCaptureRequest CreateRequest() => new ScreenCaptureRequest
+        {
+            IncludeCursor = CaptureCursor,
+            ClipToScreens = RemoveOutsideScreenArea,
+            HdrToneMapping = HDRScreenshotColorCorrection
+        };
+
+        private static async Task<SKBitmap?> CaptureAsync(ScreenCaptureRequest request, CancellationToken cancellationToken)
+        {
+            ScreenCaptureResult result;
+
+            try
+            {
+                result = await Service.CaptureAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ArgumentException e)
+            {
+                // A window that closed or an area outside every screen: nothing to capture, as before.
+                DebugHelper.WriteException(e);
+                return null;
+            }
+
+            SKBitmap? bitmap = PlatformImageConverter.ToSKBitmap(result);
+
+            if (bitmap != null && request.Mode is not (ScreenCaptureMode.Window or ScreenCaptureMode.ActiveWindow))
+            {
+                MakeOpaque(bitmap);
+            }
+
+            return bitmap;
+        }
+
+        // A screen has no transparency, but not every platform says so: X11 leaves the alpha byte of 24-bit visuals at 0, and
+        // portal and screencapture PNGs may carry an alpha channel. Region capture draws screen captures directly as opaque.
+        private static unsafe void MakeOpaque(SKBitmap bitmap)
+        {
+            if (bitmap.ColorType is not (SKColorType.Bgra8888 or SKColorType.Rgba8888) || bitmap.AlphaType == SKAlphaType.Opaque)
+            {
+                return;
+            }
+
+            int width = bitmap.Width, height = bitmap.Height, rowBytes = bitmap.RowBytes;
+            byte* pixels = (byte*)bitmap.GetPixels();
+
+            for (int y = 0; y < height; y++)
+            {
+                PixelBuffer.MakeOpaque(new Span<byte>(pixels + (nint)y * rowBytes, width * 4));
+            }
+
+            bitmap.NotifyPixelsChanged();
         }
     }
 }

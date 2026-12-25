@@ -11,9 +11,17 @@ on:
       - "**/*.gitignore"
       - "**/*.gitattributes"
 
+permissions:
+  contents: read
+
 jobs:
+  avalonia-packages:
+    name: Avalonia
+    uses: ./.github/workflows/avalonia-packages.yml
+
   build:
     name: Build
+    needs: avalonia-packages
     runs-on: windows-latest
     environment: release
 
@@ -41,7 +49,7 @@ jobs:
     env:
       SOLUTION_FILE_PATH: ShareX.sln
       ASSEMBLY_INFO_PATH: Directory.build.props
-      FFMPEG_VERSION: "9.0"
+      FFMPEG_VERSION: "9.1"
 
     outputs:
       APP_VERSION: ${{ env.APP_VERSION }}
@@ -49,6 +57,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Avalonia packages
+        uses: ./.github/actions/avalonia-packages
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -290,10 +301,21 @@ jobs:
           name: MicrosoftStoreDebug-ARM64
           path: Output\ShareX-${{ env.APP_VERSION }}-MicrosoftStore-debug-${{ env.PLATFORM }}.appx
 
+  packages:
+    name: Packages
+    needs: avalonia-packages
+    if: github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/packages.yml
+    with:
+      build-number: ${{ github.run_number }}
+    secrets: inherit
+
   release:
     name: Release
-    needs: build
-    if: github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v')
+    needs: [build, packages]
+    # DevBuilds releases are immutable, so every file has to be there when the release is published. A failed package, most
+    # likely on a macOS runner, is left out instead of holding back the release. Tags do not build these packages.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: windows-latest
 
     permissions:
@@ -387,6 +409,14 @@ jobs:
           name: MicrosoftStoreDebug-ARM64
           path: Output
 
+      - name: Download artifacts (Linux and macOS)
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{ShareX-*,RPM-GPG-KEY-ShareX.asc}"
+          path: Output
+          merge-multiple: true
+
       - name: Create release body file
         run: |
           $checksums = Get-ChildItem -Path "Output\" -Recurse -File
@@ -427,6 +457,9 @@ jobs:
             Output/ShareX-${{ env.APP_VERSION }}-MicrosoftStore-arm64.appx
             Output/ShareX-${{ env.APP_VERSION }}-MicrosoftStore-debug-x64.appx
             Output/ShareX-${{ env.APP_VERSION }}-MicrosoftStore-debug-arm64.appx
+            Output/ShareX-${{ env.APP_VERSION }}-linux-*
+            Output/ShareX-${{ env.APP_VERSION }}-macos-*
+            Output/RPM-GPG-KEY-ShareX.asc
 
       - name: Release (Stable)
         if: startsWith(github.ref, 'refs/tags/v')

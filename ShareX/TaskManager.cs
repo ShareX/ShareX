@@ -416,39 +416,37 @@ namespace ShareX
             }
         }
 
+        /// <summary>Queued on the history manager, which finishes queued writes before the history is closed at exit.</summary>
         private static void AppendHistoryItemAsync(HistoryItem historyItem, Task<string> ocrTask = null)
         {
-            Task.Run(async () =>
+            if (ocrTask == null)
             {
-                if (ocrTask != null)
-                {
-                    try
-                    {
-                        string text = await ocrTask;
+                ApplicationState.HistoryManager?.AppendHistoryItemInBackground(historyItem);
+                return;
+            }
 
-                        if (!string.IsNullOrWhiteSpace(text))
-                        {
-                            historyItem.Tags ??= new Dictionary<string, string>();
-                            historyItem.Tags["OCR"] = text;
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        // The item is still added without its text, e.g. when the OCR models are missing.
-                        DebugHelper.WriteException(e, "OCR for history failed.");
-                    }
-                }
+            _ = AttachHistoryTextAsync(historyItem, ocrTask);
+        }
 
-                try
+        private static async Task AttachHistoryTextAsync(HistoryItem historyItem, Task<string> ocrTask)
+        {
+            try
+            {
+                string text = await ocrTask;
+
+                if (!string.IsNullOrWhiteSpace(text))
                 {
-                    ApplicationState.HistoryManager.AppendHistoryItem(historyItem);
+                    historyItem.Tags ??= new Dictionary<string, string>();
+                    historyItem.Tags["OCR"] = text;
                 }
-                catch (Exception e)
-                {
-                    DebugHelper.WriteException(e);
-                    e.ShowError();
-                }
-            });
+            }
+            catch (Exception e)
+            {
+                // The item is still added without its text, e.g. when the OCR models are missing.
+                DebugHelper.WriteException(e, "OCR for history failed.");
+            }
+
+            ApplicationState.HistoryManager?.AppendHistoryItemInBackground(historyItem);
         }
 
         public static void AddRecentTasksToMainWindow()

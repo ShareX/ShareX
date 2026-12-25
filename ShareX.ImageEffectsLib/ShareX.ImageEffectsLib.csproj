@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <OutputType>Library</OutputType>
     <UseSystemDrawing>true</UseSystemDrawing>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>annotations</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShareX.ImageEffectsLib.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" />

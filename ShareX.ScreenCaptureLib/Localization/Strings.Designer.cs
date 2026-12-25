@@ -41,6 +41,10 @@ namespace ShareX.ScreenCaptureLib.Localization {
         public static string FFmpegOptionsWindow_Reset_encoding_options {
             get { return ResourceManager.GetString("FFmpegOptionsWindow_Reset_encoding_options", resourceCulture); }
         }
+        public static string FFmpegOptionsWindow_RecordingUnavailable {
+            get { return ResourceManager.GetString("FFmpegOptionsWindow_RecordingUnavailable", resourceCulture); }
+        }
+
         public static string FFmpegOptionsWindow_Reset_options {
             get { return ResourceManager.GetString("FFmpegOptionsWindow_Reset_options", resourceCulture); }
         }
@@ -241,6 +245,12 @@ namespace ShareX.ScreenCaptureLib.Localization {
         }
         public static string ScrollingCaptureWindow_Select_scrollable_window {
             get { return ResourceManager.GetString("ScrollingCaptureWindow_Select_scrollable_window", resourceCulture); }
+        }
+        public static string AutoCaptureWindow_CaptureUnavailable {
+            get { return ResourceManager.GetString("AutoCaptureWindow_CaptureUnavailable", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Unavailable {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Unavailable", resourceCulture); }
         }
         public static string ScrollingCaptureWindow_Ready {
             get { return ResourceManager.GetString("ScrollingCaptureWindow_Ready", resourceCulture); }

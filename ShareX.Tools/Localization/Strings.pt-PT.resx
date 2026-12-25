@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Este corte precisa de fotogramas anteriores e não pode ser guardado sem perdas. Selecione o modo de corte Recodificar e guarde novamente.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>O processamento por GPU não está disponível neste sistema. Utilize o processamento automático ou por CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Fundo removido em {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Caminho do ficheiro: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Largura: {2}  Altura: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Esta definição não está disponível para a janela selecionada.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Janela sem título</value>
   </data>
@@ -1522,6 +1528,9 @@ Caminho do ficheiro: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Marcador de rato</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>O realce do rato não está disponível neste ambiente de trabalho.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Caminho do ficheiro: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Sombra da janela</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>A captura de uma região não está disponível neste ambiente de trabalho.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>A área de transferência não contém uma imagem.</value>

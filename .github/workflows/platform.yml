@@ -1,0 +1,108 @@
+name: Cross-platform
+
+# Runs only when started by hand (Actions tab, or `gh workflow run platform.yml --ref develop`), for example through the
+# publish-release skill. It tests on all three systems, packages Linux and macOS, and keeps the packages as run artifacts.
+# Nothing is published here; build.yml publishes the dev builds, with the same packages, to ShareX/DevBuilds.
+on:
+  workflow_dispatch:
+    inputs:
+      build-number:
+        description: Build number to add to the package version, as dev builds have. Leave empty for the plain version.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  avalonia-packages:
+    name: Avalonia
+    uses: ./.github/workflows/avalonia-packages.yml
+
+  test:
+    needs: avalonia-packages
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Avalonia packages
+        uses: ./.github/actions/avalonia-packages
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      # The test host must match the runner's CPU (macos-latest is Apple silicon).
+      - name: Pick test platform
+        shell: bash
+        run: echo "TEST_PLATFORM=$([ "$RUNNER_ARCH" = ARM64 ] && echo ARM64 || echo x64)" >> "$GITHUB_ENV"
+
+      # Each platform project builds on every OS. Native Windows tests skip on other hosts.
+      - name: Build platform projects
+        run: |
+          dotnet build ShareX.Platform.Linux/ShareX.Platform.Linux.csproj --configuration Release
+          dotnet build ShareX.Platform.MacOS/ShareX.Platform.MacOS.csproj --configuration Release
+          dotnet build ShareX.Platform.Windows/ShareX.Platform.Windows.csproj --configuration Release
+
+      - name: Test platform layer
+        run: dotnet test ShareX.Platform.Tests/ShareX.Platform.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+
+      - name: Test editor graphics
+        run: dotnet test ShareX.ImageEditor.Tests/ShareX.ImageEditor.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+
+      - name: Test tool UI
+        run: dotnet test ShareX.Tools.Tests/ShareX.Tools.Tests.csproj --configuration Release -p:Platform=${{ env.TEST_PLATFORM }} --logger "console;verbosity=normal"
+
+      - name: Test history storage
+        run: dotnet test ShareX.HistoryLib.Tests/ShareX.HistoryLib.Tests.csproj --configuration Release -p:Platform=${{ env.TEST_PLATFORM }} --logger "console;verbosity=normal"
+
+      - name: Test image effects
+        run: dotnet test ShareX.ImageEffectsLib.Tests/ShareX.ImageEffectsLib.Tests.csproj --configuration Release -p:Platform=${{ env.TEST_PLATFORM }} --logger "console;verbosity=normal"
+
+  build-solution:
+    needs: avalonia-packages
+    name: Build solution (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Avalonia packages
+        uses: ./.github/actions/avalonia-packages
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      # Windows-only projects compile on any OS through EnableWindowsTargeting (set in Directory.Build.props). They cannot run off Windows yet.
+      - name: Build ShareX.sln
+        run: dotnet build ShareX.sln --configuration Release -p:Platform=x64
+
+  packages:
+    name: Packages
+    needs: avalonia-packages
+    uses: ./.github/workflows/packages.yml
+    with:
+      build-number: ${{ inputs.build-number }}
+    secrets: inherit

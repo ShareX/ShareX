@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Este recorte necesita fotogramas anteriores y no se puede guardar sin pérdida. Selecciona el modo de recorte Recodificar y vuelve a guardar.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>El procesamiento por GPU no está disponible en este sistema. Use el procesamiento automático o por CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Fondo eliminado en {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Ruta del archivo: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Ancho: {2}  Alto: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Esta opción no está disponible para la ventana seleccionada.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Ventana sin título</value>
   </data>
@@ -1522,6 +1528,9 @@ Ruta del archivo: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Resaltador del mouse</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>El resaltado del mouse no está disponible en este escritorio.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Ruta del archivo: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Sombra de la ventana</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>La captura de una región no está disponible en este entorno de escritorio.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>El portapapeles no contiene una imagen.</value>

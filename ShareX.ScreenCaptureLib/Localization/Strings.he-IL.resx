@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AutoCaptureWindow_CaptureUnavailable" xml:space="preserve">
+    <value>צילום מסך אינו זמין בשולחן העבודה הזה.</value>
+  </data>
   <data name="BaseRegionForm_InitializeComponent_Region_capture" xml:space="preserve">
     <value>צלם אזור</value>
   </data>
@@ -361,6 +364,9 @@
   <data name="FFmpegOptionsWindow_Quality" xml:space="preserve">
     <value>איכות</value>
   </data>
+  <data name="FFmpegOptionsWindow_RecordingUnavailable" xml:space="preserve">
+    <value>הקלטת המסך אינה זמינה בסביבת שולחן העבודה הזו.</value>
+  </data>
   <data name="FFmpegOptionsWindow_Refresh_devices" xml:space="preserve">
     <value>רענון התקנים</value>
   </data>
@@ -561,6 +567,9 @@
   </data>
   <data name="ScrollingCaptureWindow_Title" xml:space="preserve">
     <value>ShareX - לכידה בגלילה</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Unavailable" xml:space="preserve">
+    <value>צילום בגלילה עם אפשרויות אלה אינו זמין בסביבת שולחן העבודה הזו.</value>
   </data>
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>העלאה / שמירה</value>

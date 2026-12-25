@@ -25,6 +25,7 @@
 
 using ShareX.HelpersLib;
 using ShareX.Localization;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,16 +46,17 @@ namespace ShareX
         public HotkeyTriggerEventHandler HotkeyTrigger;
         public HotkeysToggledEventHandler HotkeysToggledTrigger;
 
-        private IHotkeyHost hotkeyHost;
+        private readonly HotkeyRegistrar registrar;
 
-        public HotkeyManager(IHotkeyHost host)
+        /// <summary>Hotkeys through the platform's hotkey service, throttled by the "hotkey repeat limit" setting.</summary>
+        public HotkeyManager()
         {
-            hotkeyHost = host;
-            hotkeyHost.HotkeyPress += OnHotkeyPressed;
-            hotkeyHost.Closed += OnHostClosed;
+            registrar = new HotkeyRegistrar(() => ApplicationState.Settings.HotkeyRepeatLimit);
+            registrar.HotkeyPress += OnHotkeyPressed;
         }
+        public FeatureSupport Support => registrar.Support;
 
-        private void OnHotkeyPressed(ushort id, InputKey key, Modifiers modifier)
+        private void OnHotkeyPressed(ushort id)
         {
             if (!IgnoreHotkeys && (!ApplicationState.Settings.DisableHotkeysOnFullscreen || !CaptureHelpers.IsActiveWindowFullscreen()))
             {
@@ -66,14 +68,11 @@ namespace ShareX
                 }
             }
         }
-
-        private void OnHostClosed(object sender, EventArgs e)
-        {
-            if (hotkeyHost != null && !hotkeyHost.IsDisposed)
-            {
-                UnregisterAllHotkeys(false);
-            }
-        }
+        /// <summary>
+        /// Held by startup until its command line work is done, so a failed hotkey warning does not block automatic actions such as
+        /// a browser extension launch. The warning still appears afterwards.
+        /// </summary>
+        public static DeferredActionGate StartupWarnings { get; } = new DeferredActionGate();
 
         public void UpdateHotkeys(List<HotkeySettings> hotkeys, bool showFailedHotkeys)
         {
@@ -88,7 +87,7 @@ namespace ShareX
 
             if (showFailedHotkeys)
             {
-                ShowFailedHotkeys();
+                StartupWarnings.Run(ShowFailedHotkeys);
             }
         }
 
@@ -103,9 +102,9 @@ namespace ShareX
             {
                 UnregisterHotkey(hotkeySetting, false);
 
-                if (hotkeySetting.HotkeyInfo.Status != HotkeyStatus.Registered && hotkeySetting.HotkeyInfo.IsValidHotkey)
+                if (hotkeySetting.HotkeyInfo.Status != HotkeyStatus.Registered && hotkeySetting.HotkeyInfo.IsValidHotkey && hotkeySetting.TaskSettings.Job != HotkeyType.None)
                 {
-                    hotkeyHost.RegisterHotkey(hotkeySetting.HotkeyInfo);
+                    registrar.RegisterHotkey(hotkeySetting.HotkeyInfo);
 
                     if (hotkeySetting.HotkeyInfo.Status == HotkeyStatus.Registered)
                     {
@@ -148,7 +147,7 @@ namespace ShareX
         {
             if (hotkeySetting.HotkeyInfo.Status == HotkeyStatus.Registered)
             {
-                hotkeyHost.UnregisterHotkey(hotkeySetting.HotkeyInfo);
+                registrar.UnregisterHotkey(hotkeySetting.HotkeyInfo);
 
                 if (hotkeySetting.HotkeyInfo.Status == HotkeyStatus.NotConfigured)
                 {
@@ -196,6 +195,14 @@ namespace ShareX
 
         public void ShowFailedHotkeys()
         {
+            // The box reports keys another program holds. Where the desktop offers no global hotkeys at all (GNOME before 48,
+            // for example) every key fails for the same reason, which the hotkey settings show; repeating it at each start helps no one.
+            if (!Support.IsSupported)
+            {
+                DebugHelper.WriteLine("Global hotkeys are not available: " + Support.Reason);
+                return;
+            }
+
             List<HotkeySettings> failedHotkeysList = Hotkeys.Where(x => x.HotkeyInfo.Status == HotkeyStatus.Failed).ToList();
 
             if (failedHotkeysList.Count > 0)
@@ -222,6 +229,20 @@ namespace ShareX
 
         public static List<HotkeySettings> GetDefaultHotkeyList()
         {
+            if (!PlatformServices.Current.SystemInfo.KeyboardHasPrintScreen)
+            {
+                // Mac keyboards have no Print Screen key: macOS's own capture keys with Option instead of Command, so they do not
+                // clash with the system (Command+Shift+3, 4 and 5).
+                return new List<HotkeySettings>
+                {
+                    new HotkeySettings(HotkeyType.RectangleRegion, InputKey.Alt | InputKey.Shift | InputKey.D4),
+                    new HotkeySettings(HotkeyType.PrintScreen, InputKey.Alt | InputKey.Shift | InputKey.D3),
+                    new HotkeySettings(HotkeyType.ActiveWindow, InputKey.Alt | InputKey.Shift | InputKey.D7),
+                    new HotkeySettings(HotkeyType.ScreenRecorder, InputKey.Alt | InputKey.Shift | InputKey.D5),
+                    new HotkeySettings(HotkeyType.ScreenRecorderGIF, InputKey.Alt | InputKey.Shift | InputKey.D6)
+                };
+            }
+
             return new List<HotkeySettings>
             {
                 new HotkeySettings(HotkeyType.RectangleRegion, InputKey.Control | InputKey.PrintScreen),

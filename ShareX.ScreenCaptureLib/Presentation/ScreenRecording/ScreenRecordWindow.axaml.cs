@@ -25,6 +25,7 @@
 
 #nullable enable
 
+using ShareX.AvaloniaUI.Windows;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,18 +34,18 @@ using Avalonia.Threading;
 using ShareX.AvaloniaUI.Integration;
 using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Icons;
 using ShareX.ScreenCaptureLib.Localization;
-using SkiaSharp;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using AvaloniaBitmap = Avalonia.Media.Imaging.Bitmap;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
+using SkiaSharp;
 
 namespace ShareX.ScreenCaptureLib;
 
@@ -58,32 +59,32 @@ public partial class ScreenRecordWindow : Window, IDisposable
     private const int ActionButtonCount = 4;
     private const double ToolbarWidth = 461;
     private const double ToolbarHeight = 42;
-    private const int RegionOr = 2;
-    private const int RegionDiff = 4;
 
     private readonly int _captureWidth;
     private readonly int _captureHeight;
     private readonly PixelPoint _initialPosition;
     private readonly DispatcherTimer _refreshTimer;
+    // Avalonia's tray icon: the notification area on Windows, the menu bar on macOS, StatusNotifierItem on Linux.
     private readonly NativeMenu _trayMenu;
     private readonly NativeMenuItem _trayStartItem;
     private readonly NativeMenuItem _trayPauseItem;
     private readonly NativeMenuItem _trayRestartItem;
     private readonly NativeMenuItem _trayAbortItem;
+    private readonly Dictionary<NativeMenuItem, string> _trayMenuIconKeys = new();
     private readonly TrayIcon _trayIcon;
     private readonly IDisposable _trayIconRegistration;
 
     private volatile ScreenRecordingStatus _status;
-    private volatile bool _disposed;
-    private readonly Dictionary<NativeMenuItem, string> _trayMenuIconKeys = new();
+    private readonly ScreenRecordWindowViewModel _lifetime = new();
     private bool _dragging;
     private PixelPoint _dragPointerOrigin;
     private PixelPoint _dragWindowOrigin;
     private double _windowScaling = 1;
     private int _frameLeftPixels;
-    private int _frameTopPixels;
-    private int _toolbarLeftPixels;
-    private int _toolbarTopPixels;
+    private RecordingFrameLayout _frameLayout;
+    private PixelPoint? _pendingPosition;
+    private PixelPoint _positionBeforePendingMove;
+    private PixelPoint? _supersededPendingPosition;
     private int _lastIconStatus = -1;
     private int _restartRequested;
     private bool _configuringGeometry;
@@ -113,6 +114,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
         get => _activateWindow;
         set
         {
+            if (IsDisposed) return;
             _activateWindow = value;
             ShowActivated = value;
         }
@@ -120,13 +122,14 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public float Duration { get; set; }
     public bool AskConfirmationOnAbort { get; set; }
-    public bool IsDisposed => _disposed;
+    public bool IsDisposed => _lifetime.IsClosed;
 
     public bool ShowRecordingTimer
     {
         get => _showRecordingTimer;
         set
         {
+            if (IsDisposed) return;
             if (_showRecordingTimer == value)
             {
                 return;
@@ -151,6 +154,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
         get => _showRecordingButtonLabels;
         set
         {
+            if (IsDisposed) return;
             if (_showRecordingButtonLabels == value)
             {
                 return;
@@ -175,11 +179,57 @@ public partial class ScreenRecordWindow : Window, IDisposable
         }
     }
 
+    private PixelPoint EffectivePosition => _pendingPosition ?? Position;
+
     public DrawingRectangle RecordingRegion => new(
-        Position.X + _frameLeftPixels + BorderPixels,
-        Position.Y + _frameTopPixels + BorderPixels,
+        EffectivePosition.X + _frameLeftPixels + BorderPixels,
+        EffectivePosition.Y + _frameLayout.Frame.Y + BorderPixels,
         _captureWidth,
         _captureHeight);
+
+    internal static PixelPoint? ReconcilePendingPosition(
+        PixelPoint? pendingPosition,
+        PixelPoint positionBeforeMove,
+        PixelPoint? supersededPendingPosition,
+        PixelPoint reportedPosition)
+    {
+        if (pendingPosition is not PixelPoint pending)
+        {
+            return null;
+        }
+
+        // Ignore stale notifications from before this move or from an earlier superseded move while waiting for the new one.
+        if (reportedPosition != pending &&
+            (reportedPosition == positionBeforeMove || (supersededPendingPosition is PixelPoint superseded && reportedPosition == superseded)))
+        {
+            return pending;
+        }
+
+        // Once the window manager confirms the requested move (or clamps/moves it elsewhere), trust the reported position.
+        return null;
+    }
+
+    private void SetWindowPosition(PixelPoint target)
+    {
+        PixelPoint previous = Position;
+        if (previous == target)
+        {
+            _pendingPosition = null;
+            _supersededPendingPosition = null;
+            return;
+        }
+
+        _supersededPendingPosition = _pendingPosition;
+        _positionBeforePendingMove = previous;
+        _pendingPosition = target;
+        Position = target;
+
+        if (Position == target)
+        {
+            _pendingPosition = null;
+            _supersededPendingPosition = null;
+        }
+    }
 
     public ScreenRecordWindow()
         : this(new DrawingRectangle(0, 0, 640, 360))
@@ -194,7 +244,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
-        Position = _initialPosition;
+        SetWindowPosition(_initialPosition);
         ApplyToolWindowStyle();
 
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -215,8 +265,11 @@ public partial class ScreenRecordWindow : Window, IDisposable
         SetTrayMenuIcon(_trayAbortItem, AppIcons.Close);
 
         _trayMenu = new NativeMenu();
-        foreach (NativeMenuItem item in new[] { _trayStartItem, _trayPauseItem, _trayRestartItem, _trayAbortItem }) _trayMenu.Items.Add(item);
-        _trayMenu.NeedsUpdate += (_, _) => RefreshTrayMenuIcons();
+        _trayMenu.Items.Add(_trayStartItem);
+        _trayMenu.Items.Add(_trayPauseItem);
+        _trayMenu.Items.Add(_trayRestartItem);
+        _trayMenu.Items.Add(_trayAbortItem);
+        _trayMenu.Opening += (_, _) => RefreshTrayMenuIcons();
 
         _trayIcon = new TrayIcon
         {
@@ -224,7 +277,8 @@ public partial class ScreenRecordWindow : Window, IDisposable
             ToolTipText = "ShareX",
             IsVisible = false
         };
-        _trayIcon.Clicked += OnTrayIconMouseClick;
+        _trayIcon.Clicked += OnTrayIconClicked;
+        // A tray icon created at run time only appears once the application knows about it (#8875).
         _trayIconRegistration = DesktopServices.RegisterTrayIcon(_trayIcon);
 
         StartButton.Click += (_, _) => StartStopRecording();
@@ -241,15 +295,17 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         Opened += OnOpened;
         PositionChanged += OnPositionChanged;
+        ScalingChanged += OnScalingChanged;
         Closed += OnClosed;
 
-        ConfigureGeometry(1);
+        ConfigureGeometry(GetScreenScaling(_initialPosition));
         UpdateTimer();
         ChangeState(ScreenRecordState.Waiting);
     }
 
     public void StartStopRecording()
     {
+        if (IsDisposed) return;
         if (Status == ScreenRecordingStatus.Working)
         {
             AbortRecording();
@@ -263,20 +319,21 @@ public partial class ScreenRecordWindow : Window, IDisposable
         {
             Status = ScreenRecordingStatus.Stopped;
             if (UseInProcessPause) OnStopRequested();
-            RecordResetEvent.Set();
+            _lifetime.TryRun(() => RecordResetEvent.Set());
         }
         else
         {
-            RecordResetEvent.Set();
+            _lifetime.TryRun(() => RecordResetEvent.Set());
         }
     }
 
     public void PauseResumeRecording()
     {
+        if (IsDisposed) return;
         if (Status == ScreenRecordingStatus.Recording)
         {
             Status = ScreenRecordingStatus.Paused;
-            RecordResetEvent.Reset();
+            _lifetime.TryRun(() => RecordResetEvent.Reset());
             if (UseInProcessPause)
             {
                 PauseRequested?.Invoke();
@@ -296,20 +353,22 @@ public partial class ScreenRecordWindow : Window, IDisposable
         }
         else
         {
-            RecordResetEvent.Set();
+            _lifetime.TryRun(() => RecordResetEvent.Set());
         }
     }
 
     public void AbortRecording()
     {
+        if (IsDisposed) return;
         ShowAbortConfirmation(false);
         Status = ScreenRecordingStatus.Aborted;
         OnStopRequested();
-        RecordResetEvent.Set();
+        _lifetime.TryRun(() => RecordResetEvent.Set());
     }
 
     public void RestartRecording()
     {
+        if (IsDisposed) return;
         if (Status is not (ScreenRecordingStatus.Recording or ScreenRecordingStatus.Paused))
         {
             return;
@@ -329,7 +388,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
             OnStopRequested();
         }
 
-        RecordResetEvent.Set();
+        _lifetime.TryRun(() => RecordResetEvent.Set());
     }
 
     public bool ConsumeRestartRequest() => Interlocked.Exchange(ref _restartRequested, 0) != 0;
@@ -338,6 +397,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public void StartCountdown(int milliseconds)
     {
+        if (IsDisposed) return;
         IsCountdown = true;
         Countdown = TimeSpan.FromMilliseconds(milliseconds);
         Timer.Start();
@@ -347,6 +407,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public void StartRecordingTimer()
     {
+        if (IsDisposed) return;
         if (IsCountdown)
         {
             Timer.Reset();
@@ -367,6 +428,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public void StopRecordingTimer()
     {
+        if (IsDisposed) return;
         Timer.Stop();
         _refreshTimer.Stop();
         UpdateTimer();
@@ -424,6 +486,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
             }
 
             byte[] icon;
+
             if (progress >= 0)
             {
                 try
@@ -453,41 +516,31 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public void InvokeSafe(Action action)
     {
-        if (_disposed)
+        _lifetime.Dispatch(callback =>
         {
-            return;
-        }
-
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            action();
-        }
-        else
-        {
-            Dispatcher.UIThread.InvokeAsync(action).GetAwaiter().GetResult();
-        }
+            if (Dispatcher.UIThread.CheckAccess()) callback();
+            else Dispatcher.UIThread.InvokeAsync(callback).GetAwaiter().GetResult();
+        }, action);
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
+        if (!_lifetime.TryClose()) return;
+        _dragging = false;
+        Timer.Stop();
         _refreshTimer.Stop();
         _trayIcon.IsVisible = false;
-        _trayIcon.Clicked -= OnTrayIconMouseClick;
+        _trayIcon.Clicked -= OnTrayIconClicked;
         _trayIconRegistration.Dispose();
         DisposeTrayMenuIcons();
+        _trayIcon.Dispose();
         RecordResetEvent.Dispose();
         GC.SuppressFinalize(this);
     }
 
     private void UpdateTimer()
     {
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
@@ -511,6 +564,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void UpdateUI()
     {
+        if (IsDisposed) return;
         ShowAbortConfirmation(false);
 
         switch (Status)
@@ -578,6 +632,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void RequestAbortRecording()
     {
+        if (IsDisposed) return;
         if (AskConfirmationOnAbort)
         {
             ShowAbortConfirmation(true);
@@ -590,6 +645,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void ShowAbortConfirmation(bool show)
     {
+        if (IsDisposed) return;
         RecorderControls.IsVisible = !show;
         AbortConfirmation.IsVisible = show;
         Toolbar.Width = DisplayedToolbarWidth;
@@ -603,14 +659,16 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void OnOpened(object? sender, EventArgs e)
     {
+        if (IsDisposed) return;
         double scaling = GetScreenScaling(_initialPosition);
         ConfigureGeometry(scaling);
-        Helpers.EnsureWindowPosition(this, _initialPosition.X - _frameLeftPixels, _initialPosition.Y - _frameTopPixels);
+        Helpers.EnsureWindowPosition(this, _frameLayout.Position.X, _frameLayout.Position.Y);
         WindowGeometryLog.Record(this, "Screen recording frame",
-            new DrawingRectangle(_initialPosition.X - _frameLeftPixels, _initialPosition.Y - _frameTopPixels, 0, 0));
+            new DrawingRectangle(_frameLayout.Position.X, _frameLayout.Position.Y, 0, 0));
+        FrameWindowShape.SetOverlayStyle(this, clickThrough: false);
         ApplyCaptureExclusion();
         ApplyNativeWindowRegion();
-        Dispatcher.UIThread.Post(ApplyNativeWindowRegion, DispatcherPriority.Loaded);
+        RunOnUIThread(ApplyNativeWindowRegion, DispatcherPriority.Loaded);
 
         if (ActivateWindow)
         {
@@ -620,12 +678,23 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void OnPositionChanged(object? sender, PixelPointEventArgs e)
     {
-        if (_disposed || _configuringGeometry)
+        if (IsDisposed)
         {
             return;
         }
 
-        double scaling = GetScreenScaling(Position);
+        _pendingPosition = ReconcilePendingPosition(_pendingPosition, _positionBeforePendingMove, _supersededPendingPosition, e.Point);
+        if (_pendingPosition == null)
+        {
+            _supersededPendingPosition = null;
+        }
+
+        if (_configuringGeometry)
+        {
+            return;
+        }
+
+        double scaling = GetRenderScaling();
         if (Math.Abs(scaling - _windowScaling) > 0.001)
         {
             ConfigureGeometry(scaling);
@@ -634,70 +703,45 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void ConfigureGeometry(double scaling)
     {
+        if (IsDisposed) return;
         _configuringGeometry = true;
 
         try
         {
-            int recordingLeft = Position.X + _frameLeftPixels + BorderPixels;
-            int recordingTop = Position.Y + _frameTopPixels + BorderPixels;
-
-            _windowScaling = Math.Max(0.5, scaling);
-
-            int frameWidthPixels = _captureWidth + BorderPixels * 2;
-            int frameHeightPixels = _captureHeight + BorderPixels * 2;
-            int toolbarWidthPixels = (int)Math.Ceiling(DisplayedToolbarWidth * _windowScaling);
-            int toolbarHeightPixels = (int)Math.Ceiling(ToolbarHeight * _windowScaling);
-            int contentWidthPixels = Math.Max(frameWidthPixels, toolbarWidthPixels);
-
-            _frameLeftPixels = (contentWidthPixels - frameWidthPixels) / 2;
-            _toolbarLeftPixels = (contentWidthPixels - toolbarWidthPixels) / 2;
-
-            // Put the toolbar above the region when it would not fit below it on the screen.
-            bool toolbarAbove = false;
-            Avalonia.Platform.Screen? screen = Screens.ScreenFromPoint(new PixelPoint(recordingLeft, recordingTop));
-            if (screen != null)
+            DrawingRectangle region = RecordingRegion;
+            PlatformRectangle? workingArea = null;
+            if (PlatformServices.IsInitialized && !PlatformServices.Current.Windows.PositionsWindowsInPoints)
             {
-                PixelRect workingArea = screen.WorkingArea;
-                int frameTop = recordingTop - BorderPixels;
-                int frameBottom = frameTop + frameHeightPixels;
-                bool fitsBelow = frameBottom + ToolbarGapPixels + toolbarHeightPixels <= workingArea.Bottom;
-                bool fitsAbove = frameTop - ToolbarGapPixels - toolbarHeightPixels >= workingArea.Y;
-                toolbarAbove = !fitsBelow && fitsAbove;
+                PixelRect? area = Screens.ScreenFromPoint(new PixelPoint(region.X + region.Width / 2, region.Y + region.Height / 2))?.WorkingArea;
+                if (area != null)
+                {
+                    workingArea = new PlatformRectangle(area.Value.X, area.Value.Y, area.Value.Width, area.Value.Height);
+                }
             }
 
-            _frameTopPixels = toolbarAbove ? toolbarHeightPixels + ToolbarGapPixels : 0;
-            _toolbarTopPixels = toolbarAbove ? 0 : frameHeightPixels + ToolbarGapPixels;
+            _frameLayout = FrameWindowShape.CreateRecordingLayout(
+                new PlatformRectangle(region.X, region.Y, region.Width, region.Height), scaling,
+                DisplayedToolbarWidth, ToolbarHeight, BorderPixels, ToolbarGapPixels, workingArea);
+            _windowScaling = _frameLayout.Scaling;
+            _frameLeftPixels = _frameLayout.Frame.X;
 
-            double frameLeft = _frameLeftPixels / _windowScaling;
-            double frameTopOffset = _frameTopPixels / _windowScaling;
-            double toolbarLeft = _toolbarLeftPixels / _windowScaling;
-            double toolbarTop = _toolbarTopPixels / _windowScaling;
-            double frameWidth = frameWidthPixels / _windowScaling;
-            double frameHeight = frameHeightPixels / _windowScaling;
-            double gap = ToolbarGapPixels / _windowScaling;
+            SetWindowPosition(_frameLayout.Position);
 
-            PixelPoint centeredPosition = new(
-                recordingLeft - _frameLeftPixels - BorderPixels,
-                recordingTop - _frameTopPixels - BorderPixels);
+            var frameSize = FrameWindowShape.GetLogicalSize(_frameLayout.Frame.Width, _frameLayout.Frame.Height, _windowScaling);
+            Avalonia.Controls.Canvas.SetLeft(RegionBorder, _frameLayout.Frame.X / _windowScaling);
+            Avalonia.Controls.Canvas.SetTop(RegionBorder, _frameLayout.Frame.Y / _windowScaling);
+            RegionBorder.BorderScaling = _windowScaling;
+            RegionBorder.Width = frameSize.Width;
+            RegionBorder.Height = frameSize.Height;
+            Avalonia.Controls.Canvas.SetLeft(Toolbar, _frameLayout.Toolbar.X / _windowScaling);
+            Avalonia.Controls.Canvas.SetTop(Toolbar, _frameLayout.Toolbar.Y / _windowScaling);
 
-            if (Position != centeredPosition)
-            {
-                Position = centeredPosition;
-            }
-
-            Avalonia.Controls.Canvas.SetLeft(RegionBorder, frameLeft);
-            Avalonia.Controls.Canvas.SetTop(RegionBorder, frameTopOffset);
-            RegionBorder.Width = frameWidth;
-            RegionBorder.Height = frameHeight;
-            Avalonia.Controls.Canvas.SetLeft(Toolbar, toolbarLeft);
-            Avalonia.Controls.Canvas.SetTop(Toolbar, toolbarTop);
-
-            Width = contentWidthPixels / _windowScaling;
-            Height = frameHeight + gap + ToolbarHeight;
+            Width = _frameLayout.Width;
+            Height = _frameLayout.Height;
 
             if (IsVisible)
             {
-                Dispatcher.UIThread.Post(ApplyNativeWindowRegion, DispatcherPriority.Loaded);
+                RunOnUIThread(ApplyNativeWindowRegion, DispatcherPriority.Loaded);
             }
         }
         finally
@@ -706,9 +750,17 @@ public partial class ScreenRecordWindow : Window, IDisposable
         }
     }
 
-    private double GetScreenScaling(PixelPoint point)
+    private double GetRenderScaling() => WindowScaling.GetPositionScaling(RenderScaling);
+
+    /// <summary>The scale of the screen at a point (ShareX #8894), in window position units (1 on macOS, see WindowScaling).</summary>
+    private double GetScreenScaling(PixelPoint point) =>
+        WindowScaling.GetPositionScaling(Screens.ScreenFromPoint(point)?.Scaling ?? Screens.Primary?.Scaling ?? 1);
+
+    private void OnScalingChanged(object? sender, EventArgs e)
     {
-        return Screens.ScreenFromPoint(point)?.Scaling ?? Screens.Primary?.Scaling ?? 1;
+        // A border or wide toolbar can put the window origin on a different monitor.
+        // Use the scale actually rendering this window, after the native change settles.
+        RunOnUIThread(() => ConfigureGeometry(GetRenderScaling()), DispatcherPriority.Loaded);
     }
 
     // Mark the frame as a tool window before it is first shown, and keep the style whenever Avalonia rewrites it.
@@ -716,78 +768,26 @@ public partial class ScreenRecordWindow : Window, IDisposable
     // which fills the transparent recording area.
     private void ApplyToolWindowStyle()
     {
-        Win32Properties.AddWindowStylesCallback(this, (style, exStyle) => (style, exStyle | (uint)WindowStyles.WS_EX_TOOLWINDOW));
-
-        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (handle != IntPtr.Zero)
-        {
-            WindowInfo info = new(handle);
-            info.ExStyle |= WindowStyles.WS_EX_TOOLWINDOW;
-        }
+        FrameWindowShape.PrepareToolWindowStyle(this);
     }
 
     private void ApplyCaptureExclusion()
     {
-        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (handle == IntPtr.Zero)
+        if (ExcludeFromCapture && !FrameWindowShape.ExcludeFromCapture(this))
         {
-            return;
-        }
-
-        if (ExcludeFromCapture && !NativeMethods.SetWindowDisplayAffinity(handle, 0x11)) // WDA_EXCLUDEFROMCAPTURE
-        {
-            DebugHelper.WriteLine("Could not exclude the recording controls from capture. Win32 error: {0}", Marshal.GetLastWin32Error());
+            DebugHelper.WriteLine("Could not exclude the recording controls from capture.");
         }
     }
 
     private void ApplyNativeWindowRegion()
     {
-        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        int frameWidth = _captureWidth + BorderPixels * 2;
-        int frameHeight = _captureHeight + BorderPixels * 2;
-        int frameTop = _frameTopPixels;
-        int toolbarTop = _toolbarTopPixels;
-        int toolbarWidth = (int)Math.Ceiling(DisplayedToolbarWidth * _windowScaling);
-        int toolbarHeight = (int)Math.Ceiling(ToolbarHeight * _windowScaling);
-
-        IntPtr windowRegion = CreateRectRgn(_frameLeftPixels, frameTop, _frameLeftPixels + frameWidth, frameTop + frameHeight);
-        IntPtr apertureRegion = CreateRectRgn(
-            _frameLeftPixels + BorderPixels,
-            frameTop + BorderPixels,
-            _frameLeftPixels + frameWidth - BorderPixels,
-            frameTop + frameHeight - BorderPixels);
-        IntPtr toolbarRegion = CreateRectRgn(
-            _toolbarLeftPixels,
-            toolbarTop,
-            _toolbarLeftPixels + toolbarWidth,
-            toolbarTop + toolbarHeight);
-
-        if (windowRegion == IntPtr.Zero || apertureRegion == IntPtr.Zero || toolbarRegion == IntPtr.Zero)
-        {
-            DeleteRegion(windowRegion);
-            DeleteRegion(apertureRegion);
-            DeleteRegion(toolbarRegion);
-            return;
-        }
-
-        CombineRgn(windowRegion, windowRegion, apertureRegion, RegionDiff);
-        CombineRgn(windowRegion, windowRegion, toolbarRegion, RegionOr);
-        DeleteObject(apertureRegion);
-        DeleteObject(toolbarRegion);
-
-        if (SetWindowRgn(handle, windowRegion, true) == 0)
-        {
-            DeleteObject(windowRegion);
-        }
+        if (IsDisposed) return;
+        FrameWindowShape.Apply(this, FrameWindowShape.Create(_frameLayout.Frame, BorderPixels, _frameLayout.Toolbar));
     }
 
     private void OnTimerPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (IsDisposed) return;
         if (Status is not (ScreenRecordingStatus.Waiting or ScreenRecordingStatus.Paused) ||
             !e.GetCurrentPoint(TimerDragHandle).Properties.IsLeftButtonPressed)
         {
@@ -796,13 +796,14 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         _dragging = true;
         _dragPointerOrigin = this.PointToScreen(e.GetPosition(this));
-        _dragWindowOrigin = Position;
+        _dragWindowOrigin = EffectivePosition;
         e.Pointer.Capture(TimerDragHandle);
         e.Handled = true;
     }
 
     private void OnTimerPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (IsDisposed) return;
         if (!_dragging || e.Pointer.Captured != TimerDragHandle)
         {
             return;
@@ -814,18 +815,18 @@ public partial class ScreenRecordWindow : Window, IDisposable
             _dragWindowOrigin.Y + pointer.Y - _dragPointerOrigin.Y);
         DrawingRectangle recordingRegion = new(
             candidate.X + _frameLeftPixels + BorderPixels,
-            candidate.Y + _frameTopPixels + BorderPixels,
+            candidate.Y + _frameLayout.Frame.Y + BorderPixels,
             _captureWidth,
             _captureHeight);
 
         if (CaptureHelpers.GetScreenBounds().Contains(recordingRegion))
         {
-            Position = candidate;
+            SetWindowPosition(candidate);
         }
         else
         {
             _dragPointerOrigin = pointer;
-            _dragWindowOrigin = Position;
+            _dragWindowOrigin = EffectivePosition;
         }
 
         e.Handled = true;
@@ -833,6 +834,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void OnTimerPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (IsDisposed) return;
         if (e.Pointer.Captured == TimerDragHandle)
         {
             e.Pointer.Capture(null);
@@ -842,7 +844,10 @@ public partial class ScreenRecordWindow : Window, IDisposable
         e.Handled = true;
     }
 
-    private void OnTrayIconMouseClick(object? sender, EventArgs e) => RunOnUIThread(StartStopRecording);
+    private void OnTrayIconClicked(object? sender, EventArgs e)
+    {
+        RunOnUIThread(StartStopRecording);
+    }
 
     private void SetRecordingAccent(IBrush brush)
     {
@@ -850,18 +855,26 @@ public partial class ScreenRecordWindow : Window, IDisposable
         StatusIndicator.Background = brush;
     }
 
-    private void SetTrayMenuEnabled(bool enabled)
+    private void SetTrayText(string text)
     {
-        foreach (NativeMenuItem item in _trayMenu.Items)
-            item.IsEnabled = enabled && (!ReferenceEquals(item, _trayRestartItem) || Status is ScreenRecordingStatus.Recording or ScreenRecordingStatus.Paused);
+        _trayIcon.ToolTipText = text.Truncate(63);
     }
-
-    private void SetTrayText(string text) => _trayIcon.ToolTipText = text.Truncate(63);
 
     private void SetTrayIcon(byte[] icon)
     {
         using MemoryStream stream = new(icon, false);
         _trayIcon.Icon = new WindowIcon(stream);
+    }
+
+    private void SetTrayMenuEnabled(bool enabled)
+    {
+        foreach (NativeMenuItemBase item in _trayMenu.Items)
+        {
+            if (item is NativeMenuItem menuItem)
+            {
+                menuItem.IsEnabled = enabled;
+            }
+        }
     }
 
     private void SetTrayMenuIcon(NativeMenuItem item, string icon)
@@ -892,12 +905,14 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     private void DisposeTrayMenuIcons()
     {
-        foreach (NativeMenuItem item in _trayMenu.Items)
+        foreach (NativeMenuItemBase item in _trayMenu.Items)
         {
-            (item.Icon as IDisposable)?.Dispose();
-            item.Icon = null;
+            if (item is NativeMenuItem menuItem && menuItem.Icon is IDisposable icon)
+            {
+                menuItem.Icon = null;
+                icon.Dispose();
+            }
         }
-        _trayMenuIconKeys.Clear();
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -910,28 +925,13 @@ public partial class ScreenRecordWindow : Window, IDisposable
         Dispose();
     }
 
-    private static void RunOnUIThread(Action action)
+    private void RunOnUIThread(Action action)
     {
-        Dispatcher.UIThread.Post(action);
+        _lifetime.Dispatch(callback => Dispatcher.UIThread.Post(callback), action);
     }
 
-    private static void DeleteRegion(IntPtr region)
+    private void RunOnUIThread(Action action, DispatcherPriority priority)
     {
-        if (region != IntPtr.Zero)
-        {
-            DeleteObject(region);
-        }
+        _lifetime.Dispatch(callback => Dispatcher.UIThread.Post(callback, priority), action);
     }
-
-    [DllImport("gdi32.dll")]
-    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-
-    [DllImport("gdi32.dll")]
-    private static extern int CombineRgn(IntPtr destination, IntPtr source1, IntPtr source2, int combineMode);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr handle);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowRgn(IntPtr windowHandle, IntPtr regionHandle, bool redraw);
 }

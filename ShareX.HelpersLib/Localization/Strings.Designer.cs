@@ -190,6 +190,10 @@ namespace ShareX.HelpersLib.Localization {
         public static string PrintWindow_Title {
             get { return ResourceManager.GetString("PrintWindow_Title", resourceCulture); }
         }
+
+        public static string PrintWindow_PrintingUnavailable {
+            get { return ResourceManager.GetString("PrintWindow_PrintingUnavailable", resourceCulture); }
+        }
         public static string PrintWindow_Heading {
             get { return ResourceManager.GetString("PrintWindow_Heading", resourceCulture); }
         }
@@ -672,6 +676,9 @@ namespace ShareX.HelpersLib.Localization {
         }
         public static string Helpers_OpenFolder_Folder_not_exist_ {
             get { return ResourceManager.GetString("Helpers_OpenFolder_Folder_not_exist_", resourceCulture); }
+        }
+        public static string Helpers_OpenPath_Failed {
+            get { return ResourceManager.GetString("Helpers_OpenPath_Failed", resourceCulture); }
         }
         public static string HotkeyType_AbortScreenRecording {
             get { return ResourceManager.GetString("HotkeyType_AbortScreenRecording", resourceCulture); }

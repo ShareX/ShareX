@@ -75,6 +75,115 @@ namespace ShareX.HistoryLib
             return AppendHistoryItems(new HistoryItem[] { historyItem });
         }
 
+        private readonly object backgroundWritesLock = new object();
+        private Task backgroundWrites = Task.CompletedTask;
+        private bool backgroundWritesClosed;
+
+        /// <summary>
+        /// Saves the item on a background thread, after any item queued before it, so uploads finishing together are written in
+        /// order and one at a time. <see cref="FlushBackgroundWrites"/> waits for them; closing the history does that first.
+        /// </summary>
+        public Task<bool> AppendHistoryItemInBackground(HistoryItem historyItem)
+        {
+            lock (backgroundWritesLock)
+            {
+                if (backgroundWritesClosed)
+                {
+                    DebugHelper.WriteLine("History is closing; the item was not saved: " + historyItem?.FileName);
+                    return Task.FromResult(false);
+                }
+
+                Task<bool> write = backgroundWrites.ContinueWith(_ => AppendHistoryItem(historyItem), CancellationToken.None,
+                    TaskContinuationOptions.None, TaskScheduler.Default);
+                backgroundWrites = write;
+                return write;
+            }
+        }
+
+        /// <summary>Waits for the queued background writes. Returns false when they did not finish within <paramref name="timeout"/>.</summary>
+        public bool FlushBackgroundWrites(TimeSpan timeout)
+        {
+            Task pending;
+
+            lock (backgroundWritesLock)
+            {
+                pending = backgroundWrites;
+            }
+
+            return WaitForWrites(pending, timeout);
+        }
+
+        /// <summary>
+        /// Stops accepting background writes and returns the task that completes when every accepted write has finished. Nothing can
+        /// be queued behind it afterwards, so it is a stable point to wait for before closing the history.
+        /// </summary>
+        protected Task CloseBackgroundWrites()
+        {
+            lock (backgroundWritesLock)
+            {
+                backgroundWritesClosed = true;
+                return backgroundWrites;
+            }
+        }
+
+        private static readonly object exitWorkLock = new object();
+        private static readonly List<Task> exitWork = new List<Task>();
+        private static bool exitHooked;
+
+        /// <summary>How long the process waits at exit for history work that outlived closing the history.</summary>
+        internal static TimeSpan ProcessExitBudget { get; set; } = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// Keeps the process alive at exit until <paramref name="work"/> has finished (at most <see cref="ProcessExitBudget"/>),
+        /// so accepted history writes are not abandoned when the application closes while a write is slow.
+        /// </summary>
+        protected static void FinishBeforeProcessExit(Task work)
+        {
+            lock (exitWorkLock)
+            {
+                exitWork.RemoveAll(task => task.IsCompleted);
+                exitWork.Add(work);
+
+                if (!exitHooked)
+                {
+                    exitHooked = true;
+                    AppDomain.CurrentDomain.ProcessExit += (_, _) => WaitForExitWork();
+                }
+            }
+        }
+
+        private static void WaitForExitWork()
+        {
+            Task[] pending;
+
+            lock (exitWorkLock)
+            {
+                pending = exitWork.Where(task => !task.IsCompleted).ToArray();
+            }
+
+            if (pending.Length > 0 && !WaitForWrites(Task.WhenAll(pending), ProcessExitBudget))
+            {
+                DebugHelper.WriteLine($"History writes did not finish within {ProcessExitBudget.TotalSeconds:0.###} seconds of exit; the last items may be missing from the history.");
+            }
+
+            // Program's final flush runs before ProcessExit. Keep diagnostics raised here synchronous through the logger,
+            // including a failed write reported by WaitForWrites, while retaining the user's logging settings.
+            DebugHelper.Flush();
+        }
+
+        protected static bool WaitForWrites(Task pending, TimeSpan timeout)
+        {
+            try
+            {
+                return pending.Wait(timeout);
+            }
+            catch (AggregateException e)
+            {
+                DebugHelper.WriteException(e);
+                return true;
+            }
+        }
+
         public bool AppendHistoryItems(IEnumerable<HistoryItem> historyItems)
         {
             try

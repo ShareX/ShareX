@@ -26,6 +26,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -38,6 +39,22 @@ public sealed class ShareXAvaloniaApplication : Application
 {
     public override void Initialize()
     {
+        // The name macOS shows for the application menu and in the Dock, and the menu itself (read once, at initialization).
+        Name = "ShareX";
+        NativeMenu.SetMenu(this, ApplicationMenu.Create());
+
+        // Menu shortcuts written as "Ctrl+…" show and work with the platform's command key (Command on macOS); their key
+        // handlers use the same modifier.
+        MenuItem.InputGestureProperty.Changed.AddClassHandler<MenuItem>((item, _) =>
+        {
+            KeyModifiers command = PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+
+            if (command != KeyModifiers.Control && item.InputGesture is { } gesture && gesture.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                item.InputGesture = new KeyGesture(gesture.Key, (gesture.KeyModifiers & ~KeyModifiers.Control) | command);
+            }
+        });
+
         Uri baseUri = new Uri("avares://ShareX.Avalonia/");
         Resources.MergedDictionaries.Add(new ResourceInclude(baseUri)
         {
@@ -81,42 +98,44 @@ public static class AvaloniaBootstrapper
         ArgumentNullException.ThrowIfNull(startup);
         ArgumentNullException.ThrowIfNull(shutdown);
 
-        if (Application.Current != null || _desktopLifetime != null)
+        lock (SyncRoot)
         {
-            throw new InvalidOperationException("Avalonia is already initialized.");
+            if (_args != null)
+            {
+                throw new InvalidOperationException("Avalonia is already initialized.");
+            }
+
+            // A message box shown before startup (for example when the personal folder can't be created)
+            // already set up Avalonia through EnsureInitialized, so reuse the lifetime it created.
+            ClassicDesktopStyleApplicationLifetime desktop = _desktopLifetime ?? Setup();
+
+            Interlocked.Exchange(ref _shutdownStarted, 0);
+
+            desktop.Args = args;
+            desktop.Startup += (_, _) => Dispatcher.UIThread.Post(async () => await startup());
+            desktop.Exit += (_, _) =>
+            {
+                Interlocked.Exchange(ref _shutdownStarted, 1);
+                shutdown();
+            };
+
+            _args = args;
         }
-
-        Interlocked.Exchange(ref _shutdownStarted, 0);
-
-        ClassicDesktopStyleApplicationLifetime desktop = new()
-        {
-            Args = args,
-            ShutdownMode = ShutdownMode.OnExplicitShutdown
-        };
-        desktop.Startup += (_, _) => Dispatcher.UIThread.Post(async () => await startup());
-        desktop.Exit += (_, _) =>
-        {
-            Interlocked.Exchange(ref _shutdownStarted, 1);
-            shutdown();
-        };
-
-        BuildAvaloniaApp().SetupWithLifetime(desktop);
-        _desktopLifetime = desktop;
-        _args = args;
     }
 
     public static int Run()
     {
-        ClassicDesktopStyleApplicationLifetime desktop = _desktopLifetime ??
+        if (_desktopLifetime == null || _args == null)
+        {
             throw new InvalidOperationException("Avalonia must be initialized before its application lifetime is started.");
-        string[] args = _args ?? [];
+        }
 
-        return desktop.Start(args);
+        return _desktopLifetime.Start(_args);
     }
 
     /// <summary>
-    /// Initializes Avalonia for a legacy host that owns its own application lifetime and message loop.
-    /// The ShareX desktop application should use <see cref="Initialize"/> followed by <see cref="Run"/> instead.
+    /// Sets up Avalonia if it isn't set up yet, so windows can be shown before <see cref="Initialize"/> is called
+    /// or from a host that owns its own message loop.
     /// </summary>
     public static void EnsureInitialized()
     {
@@ -129,10 +148,26 @@ public static class AvaloniaBootstrapper
         {
             if (Application.Current == null)
             {
-                BuildAvaloniaApp().SetupWithoutStarting();
-                ThemeManager.Refresh();
+                Setup();
             }
         }
+    }
+
+    private static ClassicDesktopStyleApplicationLifetime Setup()
+    {
+        if (Application.Current != null)
+        {
+            throw new InvalidOperationException("Avalonia is already initialized.");
+        }
+
+        ClassicDesktopStyleApplicationLifetime desktop = new()
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown
+        };
+
+        BuildAvaloniaApp().SetupWithLifetime(desktop);
+        _desktopLifetime = desktop;
+        return desktop;
     }
 
     public static void Shutdown()
@@ -163,13 +198,34 @@ public static class AvaloniaBootstrapper
     private static AppBuilder BuildAvaloniaApp()
     {
         AppBuilder builder = AppBuilder.Configure<ShareXAvaloniaApplication>()
-            .UsePlatformDetect()
-            .WithInterFont();
+            .UsePlatformDetect();
+
+        if (OperatingSystem.IsLinux() && ShouldUseWaylandBackend())
+        {
+            builder = builder
+                .With(new WaylandPlatformOptions { AppId = "sharex" })
+                .UseWaylandWithFallback();
+        }
+
+        builder = builder.WithInterFont();
 
 #if DEBUG
         builder = builder.LogToTrace();
 #endif
 
         return builder;
+    }
+
+    public static bool ShouldUseWaylandBackend()
+    {
+        string? disableWayland = Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND");
+        if (string.IsNullOrWhiteSpace(disableWayland))
+        {
+            return true;
+        }
+
+        string trimmed = disableWayland.Trim();
+        return !string.Equals(trimmed, "1", StringComparison.Ordinal) &&
+               !string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase);
     }
 }

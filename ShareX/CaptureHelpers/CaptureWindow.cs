@@ -24,8 +24,10 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
+using System.Linq;
 using System;
-using System.Threading;
+using System.Threading.Tasks;
 
 namespace ShareX
 {
@@ -45,32 +47,33 @@ namespace ShareX
             AllowAutoHideForm = mainWindowHandle == IntPtr.Zero || WindowHandle != mainWindowHandle;
         }
 
-        protected override TaskMetadata Execute(TaskSettings taskSettings)
+        protected override async Task<TaskMetadata> ExecuteAsync(TaskSettings taskSettings)
         {
-            WindowInfo windowInfo = new WindowInfo(WindowHandle);
+            IWindowService windows = PlatformServices.Current.Windows;
+            long handle = WindowHandle.ToInt64();
 
-            if (windowInfo.IsMinimized)
+            if (windows.GetWindows().FirstOrDefault(x => x.Handle == handle)?.IsMinimized == true)
             {
-                windowInfo.Restore();
-                Thread.Sleep(250);
+                windows.RestoreWindow(handle);
+                await Task.Delay(250);
             }
 
-            if (!windowInfo.IsActive)
+            if (windows.GetActiveWindowHandle() != handle)
             {
-                windowInfo.Activate();
-                Thread.Sleep(100);
+                windows.ActivateWindow(handle);
+                await Task.Delay(100);
             }
 
             TaskMetadata metadata = new TaskMetadata();
-            metadata.UpdateInfo(windowInfo);
+            metadata.UpdateInfo(PlatformServices.Current.WindowManagement.GetDetails(handle));
 
             if (taskSettings.CaptureSettings.CaptureTransparent && !taskSettings.CaptureSettings.CaptureClientArea)
             {
-                metadata.Image = TaskHelpers.GetScreenshot(taskSettings).CaptureWindowTransparent(WindowHandle);
+                metadata.Image = await TaskHelpers.GetScreenshot(taskSettings).CaptureWindowTransparentAsync(WindowHandle);
             }
             else
             {
-                metadata.Image = TaskHelpers.GetScreenshot(taskSettings).CaptureWindow(WindowHandle);
+                metadata.Image = await TaskHelpers.GetScreenshot(taskSettings).CaptureWindowAsync(WindowHandle);
             }
 
             return metadata;

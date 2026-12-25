@@ -343,11 +343,15 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>이 구간에는 이전 프레임이 필요하므로 무손실로 저장할 수 없습니다. 자르기 모드에서 재인코딩을 선택한 후 다시 저장하세요.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>이 시스템에서는 GPU 처리를 사용할 수 없습니다. 자동 또는 CPU 처리를 사용하세요.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>{0}ms 만에 배경을 제거했습니다.</value>
   </data>
   <data name="BackgroundRemoverViewModel_Image_saved_file_path" xml:space="preserve">
-    <value>이미지를 저장했습니다.\n파일 경로: {0}</value>
+    <value>이미지를 저장했습니다.
+파일 경로: {0}</value>
   </data>
   <data name="BackgroundRemoverViewModel_Select_image_dialog" xml:space="preserve">
     <value>이미지 선택</value>
@@ -470,7 +474,9 @@
     <value>형식 1개</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_failed" xml:space="preserve">
-    <value>이 클립보드 형식을 미리 볼 수 없습니다.\n\n{0}</value>
+    <value>이 클립보드 형식을 미리 볼 수 없습니다.
+
+{0}</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_unavailable" xml:space="preserve">
     <value>미리 보기를 사용할 수 없음</value>
@@ -482,7 +488,8 @@
     <value>텍스트  |  {0:N0}자</value>
   </data>
   <data name="ClipboardViewerViewModel_Unable_read_clipboard" xml:space="preserve">
-    <value>클립보드를 읽을 수 없습니다\n{0}</value>
+    <value>클립보드를 읽을 수 없습니다
+{0}</value>
   </data>
   <data name="ClipboardViewerWindow_Clear" xml:space="preserve">
     <value>지우기</value>
@@ -1204,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  너비: {2}  높이: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>선택한 창에서는 이 설정을 사용할 수 없습니다.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>제목 없는 창</value>
   </data>
@@ -1343,10 +1353,12 @@
     <value>태그 {0:N0}개</value>
   </data>
   <data name="MetadataViewModel_Unable_read" xml:space="preserve">
-    <value>메타데이터를 읽을 수 없습니다\n{0}</value>
+    <value>메타데이터를 읽을 수 없습니다
+{0}</value>
   </data>
   <data name="MetadataViewModel_Unable_strip" xml:space="preserve">
-    <value>메타데이터를 제거할 수 없습니다\n{0}</value>
+    <value>메타데이터를 제거할 수 없습니다
+{0}</value>
   </data>
   <data name="MetadataViewModel_Window_title" xml:space="preserve">
     <value>ShareX - 메타데이터</value>
@@ -1515,6 +1527,9 @@
   </data>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>마우스 클릭 강조 표시</value>
+  </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>이 데스크톱에서는 마우스 강조 표시를 사용할 수 없습니다.</value>
   </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -1806,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>창 그림자</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>이 데스크톱 환경에서는 영역 캡처를 사용할 수 없습니다.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>클립보드에 이미지가 없습니다.</value>

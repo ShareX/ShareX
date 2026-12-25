@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AutoCaptureWindow_CaptureUnavailable" xml:space="preserve">
+    <value>Na této ploše není snímání obrazovky dostupné.</value>
+  </data>
   <data name="BaseRegionForm_InitializeComponent_Region_capture" xml:space="preserve">
     <value>Zachycení oblasti</value>
   </data>
@@ -361,6 +364,9 @@
   <data name="FFmpegOptionsWindow_Quality" xml:space="preserve">
     <value>Kvalita</value>
   </data>
+  <data name="FFmpegOptionsWindow_RecordingUnavailable" xml:space="preserve">
+    <value>V tomto prostředí plochy není nahrávání obrazovky k dispozici.</value>
+  </data>
   <data name="FFmpegOptionsWindow_Refresh_devices" xml:space="preserve">
     <value>Obnovit zařízení</value>
   </data>
@@ -565,6 +571,9 @@
   </data>
   <data name="ScrollingCaptureWindow_Title" xml:space="preserve">
     <value>ShareX – Posouvající se snímek</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Unavailable" xml:space="preserve">
+    <value>Zachytávání posouvání s těmito možnostmi není v tomto prostředí plochy dostupné.</value>
   </data>
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>Nahrát / Uložit</value>

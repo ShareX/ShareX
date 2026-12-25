@@ -183,6 +183,12 @@ Szeretné menteni a módosításokat a képszerkesztő bezárása előtt?</value
   <data name="ConfirmationDialogView_Yes" xml:space="preserve">
     <value>Igen</value>
   </data>
+  <data name="CursorBitmapRenderer_CursorImagesUnavailable" xml:space="preserve">
+    <value>A kurzorképek nem érhetők el az aktuális asztali munkamenetben.</value>
+  </data>
+  <data name="CursorBitmapRenderer_CursorUnavailableInTheme" xml:space="preserve">
+    <value>Ez a kurzor nem érhető el az aktuális kurzortémában.</value>
+  </data>
   <data name="CursorTypeDisplayNameConverter_AppStarting" xml:space="preserve">
     <value>Alkalmazás indítása</value>
   </data>
@@ -1465,7 +1471,8 @@ A vágólap nem tartalmaz képet.</value>
     <value>Emoji</value>
   </data>
   <data name="ToolbarCustomizationItemViewModel_FavoriteImageEffectsRightClick" xml:space="preserve">
-    <value>{0}\nKedvenc képeffektusok (Jobb kattintás)</value>
+    <value>{0}
+Kedvenc képeffektusok (Jobb kattintás)</value>
   </data>
   <data name="ToolbarCustomizationItemViewModel_File" xml:space="preserve">
     <value>Fájl</value>

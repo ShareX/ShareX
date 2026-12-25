@@ -28,12 +28,18 @@ using Newtonsoft.Json;
 using ShareX.HelpersLib;
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ShareX.HistoryLib
 {
     public class HistoryManagerSQLite : HistoryManager, IDisposable
     {
         private SqliteConnection connection;
+        // One connection serves the history window, uploads finishing in the background and shutdown; SQLite connections are not
+        // thread safe, and closing one during another thread's transaction failed with "cannot rollback - no transaction is active".
+        private readonly object connectionLock = new object();
+        private bool disposed;
 
         public HistoryManagerSQLite(string filePath) : base(filePath)
         {
@@ -86,6 +92,14 @@ CREATE TABLE IF NOT EXISTS History (
 
         internal override List<HistoryItem> Load(string dbPath)
         {
+            lock (connectionLock)
+            {
+                return disposed ? new List<HistoryItem>() : LoadCore(dbPath);
+            }
+        }
+
+        private List<HistoryItem> LoadCore(string dbPath)
+        {
             List<HistoryItem> items = new List<HistoryItem>();
 
             using (SqliteCommand cmd = new SqliteCommand("SELECT * FROM History;", connection))
@@ -116,6 +130,15 @@ CREATE TABLE IF NOT EXISTS History (
         }
 
         protected override bool Append(string dbPath, IEnumerable<HistoryItem> historyItems)
+        {
+            lock (connectionLock)
+            {
+                // A write that arrives after shutdown is reported as not saved instead of failing on a closed connection.
+                return !disposed && AppendCore(historyItems);
+            }
+        }
+
+        private bool AppendCore(IEnumerable<HistoryItem> historyItems)
         {
             using (SqliteTransaction transaction = connection.BeginTransaction())
             {
@@ -149,6 +172,17 @@ SELECT last_insert_rowid();";
         }
 
         public void Edit(HistoryItem item)
+        {
+            lock (connectionLock)
+            {
+                if (!disposed)
+                {
+                    EditCore(item);
+                }
+            }
+        }
+
+        private void EditCore(HistoryItem item)
         {
             using (SqliteTransaction transaction = connection.BeginTransaction())
             using (SqliteCommand cmd = connection.CreateCommand())
@@ -185,6 +219,17 @@ WHERE Id = @Id;";
 
         public void Delete(params HistoryItem[] items)
         {
+            lock (connectionLock)
+            {
+                if (!disposed)
+                {
+                    DeleteCore(items);
+                }
+            }
+        }
+
+        private void DeleteCore(HistoryItem[] items)
+        {
             if (items != null && items.Length > 0)
             {
                 using (SqliteTransaction transaction = connection.BeginTransaction())
@@ -217,13 +262,58 @@ WHERE Id = @Id;";
             }
         }
 
+        /// <summary>How long closing waits for queued writes before it leaves the database to close after the last one.</summary>
+        internal TimeSpan CloseTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+        internal bool IsClosed
+        {
+            get
+            {
+                lock (connectionLock)
+                {
+                    return disposed;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Refuses new background writes, then waits for the accepted ones. If they are still running after <see cref="CloseTimeout"/>,
+        /// the database is not closed under them: it closes when the last one finishes, the delay is logged, and process exit
+        /// waits for it (see <see cref="HistoryManager.FinishBeforeProcessExit"/>).
+        /// </summary>
         public void Dispose()
         {
-            if (connection != null)
+            Task pending = CloseBackgroundWrites();
+
+            if (!WaitForWrites(pending, CloseTimeout))
             {
-                connection.Close();
-                connection.Dispose();
-                SqliteConnection.ClearPool(connection);
+                DebugHelper.WriteLine($"History writes are still running after {CloseTimeout.TotalSeconds:0} seconds; the history database closes when they finish.");
+                Task closing = pending.ContinueWith(_ => CloseConnection(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                // The application may be exiting now; the process waits for these writes instead of abandoning them.
+                FinishBeforeProcessExit(closing);
+                return;
+            }
+
+            CloseConnection();
+        }
+
+        private void CloseConnection()
+        {
+            lock (connectionLock)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+
+                if (connection != null)
+                {
+                    connection.Close();
+                    connection.Dispose();
+                    SqliteConnection.ClearPool(connection);
+                }
             }
         }
     }

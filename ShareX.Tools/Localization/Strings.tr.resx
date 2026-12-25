@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Bu kesim önceki karelere ihtiyaç duyduğu için kayıpsız olarak kaydedilemez. Yeniden kodla kırpma modunu seçip tekrar kaydedin.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Bu sistemde GPU ile işleme kullanılamıyor. Otomatik veya CPU ile işlemeyi kullanın.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Arka plan {0} ms içinde kaldırıldı.</value>
   </data>
@@ -1208,6 +1211,9 @@ Dosya yolu: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Genişlik: {2}  Yükseklik: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Bu ayar seçili pencere için kullanılamıyor.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Başlıksız pencere</value>
   </data>
@@ -1522,6 +1528,9 @@ Dosya yolu: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Fare vurgulayıcı</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Bu masaüstünde fare vurgulama kullanılamıyor.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Dosya yolu: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Pencere gölgesi</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Bu masaüstü ortamında bölge yakalama kullanılamıyor.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Panoda görüntü yok.</value>

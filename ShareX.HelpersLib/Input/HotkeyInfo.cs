@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using Newtonsoft.Json;
+using ShareX.Platform;
 using System.Text;
 
 namespace ShareX.HelpersLib
@@ -84,28 +85,33 @@ namespace ShareX.HelpersLib
             ID = id;
         }
 
+        /// <summary>The system's name for a modifier (⌘ on macOS, Super on Linux), or ShareX's translated default.</summary>
+        private static string ModifierName(HotkeyModifiers modifier, string fallback) =>
+            (PlatformServices.IsInitialized ? PlatformServices.Current.SystemInfo.GetModifierKeyName(modifier) : null) ?? fallback;
+
         public override string ToString()
         {
             string text = "";
+            HotkeyModifiers[] order = PlatformServices.IsInitialized ? PlatformServices.Current.SystemInfo.ModifierDisplayOrder
+                : [HotkeyModifiers.Control, HotkeyModifiers.Shift, HotkeyModifiers.Alt, HotkeyModifiers.Super];
 
-            if (Control)
+            foreach (HotkeyModifiers modifier in order)
             {
-                text += Localization.Strings.HotkeyInfo_Ctrl + " + ";
-            }
-
-            if (Shift)
-            {
-                text += Localization.Strings.HotkeyInfo_Shift + " + ";
-            }
-
-            if (Alt)
-            {
-                text += Localization.Strings.HotkeyInfo_Alt + " + ";
-            }
-
-            if (Win)
-            {
-                text += Localization.Strings.HotkeyInfo_Win + " + ";
+                switch (modifier)
+                {
+                    case HotkeyModifiers.Control when Control:
+                        text += ModifierName(HotkeyModifiers.Control, Localization.Strings.HotkeyInfo_Ctrl) + " + ";
+                        break;
+                    case HotkeyModifiers.Shift when Shift:
+                        text += ModifierName(HotkeyModifiers.Shift, Localization.Strings.HotkeyInfo_Shift) + " + ";
+                        break;
+                    case HotkeyModifiers.Alt when Alt:
+                        text += ModifierName(HotkeyModifiers.Alt, Localization.Strings.HotkeyInfo_Alt) + " + ";
+                        break;
+                    case HotkeyModifiers.Super when Win:
+                        text += ModifierName(HotkeyModifiers.Super, Localization.Strings.HotkeyInfo_Win) + " + ";
+                        break;
+                }
             }
 
             if (IsOnlyModifiers)

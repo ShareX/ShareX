@@ -27,10 +27,10 @@
 
 using Avalonia.Controls;
 using Avalonia.Threading;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Runtime.InteropServices;
 
 namespace ShareX.HelpersLib;
 
@@ -42,8 +42,14 @@ public static class WindowGeometryLog
 {
     private const int MaximumEntries = 10;
     private static readonly List<WindowGeometryEntry> entries = new();
-    private static readonly Dictionary<IntPtr, WindowDpiChanges> dpiChanges = new();
+    private static readonly Dictionary<long, WindowDpiChanges> dpiChanges = new();
     private static readonly object entriesLock = new();
+
+    static WindowGeometryLog()
+    {
+        OverlayDpiHub.DpiChanged += (handle, dpi, suppressed) => NoteDpiChange(handle, dpi, suppressed);
+        OverlayDpiHub.WindowDestroyed += NoteWindowDestroyed;
+    }
 
     public static IReadOnlyList<WindowGeometryEntry> Entries
     {
@@ -60,7 +66,7 @@ public static class WindowGeometryLog
     /// Notes a WM_DPICHANGED the window received. Windows changes the window's DPI even when the message is dropped, so a
     /// suppressed change leaves Avalonia and Windows using different scales for the same window.
     /// </summary>
-    public static void NoteDpiChange(IntPtr handle, uint newDpi, bool suppressed)
+    public static void NoteDpiChange(long handle, uint newDpi, bool suppressed)
     {
         lock (entriesLock)
         {
@@ -75,7 +81,7 @@ public static class WindowGeometryLog
     }
 
     /// <summary>Stops tracking DPI changes for a destroyed window, so a reused handle starts clean.</summary>
-    public static void NoteWindowDestroyed(IntPtr handle)
+    public static void NoteWindowDestroyed(long handle)
     {
         lock (entriesLock)
         {
@@ -90,7 +96,7 @@ public static class WindowGeometryLog
     public static void Record(Window window, string source, Rectangle expectedBounds, Size imageSize = default,
         Func<IEnumerable<WindowGeometryCheck>>? checks = null, bool trackDpiChanges = false)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!PlatformServices.IsInitialized)
         {
             return;
         }
@@ -102,7 +108,11 @@ public static class WindowGeometryLog
             try
             {
                 IntPtr handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-                if (handle == IntPtr.Zero)
+                NativeWindowGeometry? native = handle == IntPtr.Zero
+                    ? null
+                    : PlatformServices.Current.Windows.ReadNativeWindowGeometry(handle.ToInt64());
+
+                if (native == null)
                 {
                     return;
                 }
@@ -113,27 +123,24 @@ public static class WindowGeometryLog
                     Source = source,
                     ExpectedBounds = expectedBounds,
                     ImageSize = imageSize,
-                    ActualBounds = GetWindowRect(handle, out NativeRect windowRect)
-                        ? Rectangle.FromLTRB(windowRect.Left, windowRect.Top, windowRect.Right, windowRect.Bottom)
-                        : Rectangle.Empty,
-                    WindowDpi = GetDpiForWindowSafe(handle),
+                    ActualBounds = Rectangle.FromLTRB(native.Value.Bounds.Left, native.Value.Bounds.Top, native.Value.Bounds.Right, native.Value.Bounds.Bottom),
+                    WindowDpi = native.Value.Dpi,
                     RenderScaling = window.RenderScaling,
                     ClientSize = new SizeF((float)window.ClientSize.Width, (float)window.ClientSize.Height),
-                    MonitorDeviceName = NativeMethods.GetMonitorDeviceName(MonitorFromWindow(handle, MonitorDefaultToNearest)) ?? string.Empty
+                    MonitorDeviceName = native.Value.MonitorDeviceName
                 };
 
-                NativePoint clientOrigin = default;
-                if (ClientToScreen(handle, ref clientOrigin))
+                if (native.Value.HasClientOrigin)
                 {
-                    entry.ClientOrigin = new Point(clientOrigin.X, clientOrigin.Y);
+                    entry.ClientOrigin = new Point(native.Value.ClientOrigin.X, native.Value.ClientOrigin.Y);
                 }
 
-                // Where Avalonia thinks the cursor is inside the window, against where Windows says it is. A difference
+                // Where Avalonia thinks the cursor is inside the window, against where the system says it is. A difference
                 // means pointer input and the screenshot are mapped with different scales.
-                if (GetCursorPos(out NativePoint cursor))
+                if (native.Value.HasCursor)
                 {
-                    entry.CursorScreen = new Point(cursor.X, cursor.Y);
-                    Avalonia.Point client = Avalonia.VisualExtensions.PointToClient(window, new Avalonia.PixelPoint(cursor.X, cursor.Y));
+                    entry.CursorScreen = new Point(native.Value.Cursor.X, native.Value.Cursor.Y);
+                    Avalonia.Point client = Avalonia.VisualExtensions.PointToClient(window, new Avalonia.PixelPoint(native.Value.Cursor.X, native.Value.Cursor.Y));
                     entry.CursorAvaloniaClientPixels = new PointF(
                         (float)(client.X * window.RenderScaling), (float)(client.Y * window.RenderScaling));
                 }
@@ -146,10 +153,10 @@ public static class WindowGeometryLog
                 lock (entriesLock)
                 {
                     // Share the window's tracker with the entry, so DPI changes after this point still reach the report.
-                    if (!dpiChanges.TryGetValue(handle, out WindowDpiChanges? changes) && trackDpiChanges)
+                    if (!dpiChanges.TryGetValue(handle.ToInt64(), out WindowDpiChanges? changes) && trackDpiChanges)
                     {
                         changes = new WindowDpiChanges();
-                        dpiChanges[handle] = changes;
+                        dpiChanges[handle.ToInt64()] = changes;
                     }
 
                     entry.DpiChanges = changes;
@@ -167,64 +174,16 @@ public static class WindowGeometryLog
         }, DispatcherPriority.Background);
     }
 
-    /// <summary>The scale Windows uses for the window, from GetDpiForWindow; null where it is not available.</summary>
+    /// <summary>The scale the system uses for the window; null where it is not available.</summary>
     public static double? GetWindowScaling(IntPtr handle)
     {
-        if (!OperatingSystem.IsWindows() || handle == IntPtr.Zero)
+        if (!PlatformServices.IsInitialized || handle == IntPtr.Zero)
         {
             return null;
         }
 
-        uint dpi = GetDpiForWindowSafe(handle);
+        uint dpi = PlatformServices.Current.Windows.ReadNativeWindowGeometry(handle.ToInt64())?.Dpi ?? 0;
         return dpi > 0 ? dpi / 96.0 : null;
-    }
-
-    private static uint GetDpiForWindowSafe(IntPtr handle)
-    {
-        try
-        {
-            return GetDpiForWindow(handle);
-        }
-        catch (EntryPointNotFoundException)
-        {
-            return 0;
-        }
-    }
-
-    private const uint MonitorDefaultToNearest = 2;
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ClientToScreen(IntPtr hWnd, ref NativePoint point);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out NativePoint point);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint
-    {
-        public int X;
-        public int Y;
     }
 }
 

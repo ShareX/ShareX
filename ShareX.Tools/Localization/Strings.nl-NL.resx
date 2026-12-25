@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Deze uitsnede heeft eerdere frames nodig en kan niet verliesvrij worden opgeslagen. Selecteer de bijsnijdmodus Opnieuw coderen en sla opnieuw op.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>GPU-verwerking is niet beschikbaar op dit systeem. Gebruik automatische verwerking of CPU-verwerking.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Achtergrond verwijderd in {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Bestandspad: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Breedte: {2}  Hoogte: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Deze instelling is niet beschikbaar voor het geselecteerde venster.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Naamloos venster</value>
   </data>
@@ -1522,6 +1528,9 @@ Bestandspad: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Muisklikmarkering</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Het markeren van de muis is niet beschikbaar op deze desktop.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Bestandspad: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Vensterschaduw</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Een gebied vastleggen is niet beschikbaar in deze desktopomgeving.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Het klembord bevat geen afbeelding.</value>

@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Tento výřez vyžaduje předchozí snímky a nelze jej uložit bezeztrátově. Vyberte režim ořezu Překódování a uložte jej znovu.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Zpracování pomocí GPU není v tomto systému dostupné. Použijte automatické zpracování nebo CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Pozadí bylo odstraněno za {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Cesta k souboru: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Šířka: {2}  Výška: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Toto nastavení není pro vybrané okno dostupné.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Okno bez názvu</value>
   </data>
@@ -1522,6 +1528,9 @@ Cesta k souboru: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Zvýrazňovač myši</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>V tomto prostředí plochy není zvýraznění myši k dispozici.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Cesta k souboru: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Stín okna</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Zachycení oblasti není v tomto prostředí plochy dostupné.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Schránka neobsahuje obrázek.</value>

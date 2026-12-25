@@ -23,9 +23,13 @@
 
 #endregion License Information (GPL v3)
 
+using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ShareX.Platform;
+using ShareX.Platform.Imaging;
 using ShareX.Tools.Localization;
 
 namespace ShareX.Tools;
@@ -35,11 +39,17 @@ public sealed record VideoTrimmerThumbnail(double Position, Bitmap Image);
 public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
 {
     private readonly VideoTrimmerService _service;
-    private readonly WindowsMediaPlayer _player;
+    // Null in tests and where the system has no video playback.
+    private readonly VideoView? _player;
     private readonly Func<string?>? _resolveFFmpegPath;
+    private readonly Func<FeatureSupport> _getSupport;
     private readonly Action? _playNotificationSound;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<VideoTrimmerThumbnail> _thumbnails = [];
+    // Without the system's video playback (Linux, macOS), FFmpeg decodes still frames for the preview.
+    private readonly SemaphoreSlim _previewGate = new(1);
+    private readonly LinkedList<(long Key, Bitmap Image)> _frames = [];
+    private CancellationTokenSource? _seekCancellation;
     private CancellationTokenSource? _loadCancellation;
     private CancellationTokenSource? _exportCancellation;
     private bool _disposed;
@@ -51,6 +61,8 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private double _start;
     [ObservableProperty] private double _end;
     [ObservableProperty] private bool _isPlaying;
+    [ObservableProperty] private Bitmap? _preview;
+    [ObservableProperty] private string _previewText = Strings.VideoTrimmer_PreviewHint;
     [ObservableProperty] private string _statusText = Strings.VideoTrimmer_ChooseVideo;
     [ObservableProperty] private string _outputFilePath = string.Empty;
     [ObservableProperty] private bool _precise;
@@ -58,16 +70,22 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _isExporting;
     [ObservableProperty] private double _progress;
 
-    public VideoTrimmerViewModel(string ffmpegPath, WindowsMediaPlayer player, Action? playNotificationSound = null,
-        Func<string?>? resolveFFmpegPath = null)
+    public VideoTrimmerViewModel(string ffmpegPath, VideoView? player = null, Action? playNotificationSound = null,
+        Func<string?>? resolveFFmpegPath = null, Func<FeatureSupport>? getSupport = null, bool? nativePlayback = null)
     {
         _service = new(ffmpegPath);
         _player = player;
         _resolveFFmpegPath = resolveFFmpegPath;
+        UsesNativePlayback = player != null && (nativePlayback ?? VideoView.IsSupported);
+        // Native playback opens videos without FFmpeg, which is needed only to export. FFmpeg previews need it to load.
+        _getSupport = getSupport ?? (() => UsesNativePlayback ? FeatureSupport.Supported : FileMediaFeatureSupport.Get(ffmpegPath));
         _playNotificationSound = playNotificationSound;
-        _player.PositionChanged += UpdatePlaybackPosition;
-        _player.IsPlayingChanged += UpdatePlaybackState;
-        _player.PlaybackFailed += HandlePlaybackFailure;
+        if (_player != null)
+        {
+            _player.PositionChanged += UpdatePlaybackPosition;
+            _player.IsPlayingChanged += UpdatePlaybackState;
+            _player.PlaybackFailed += HandlePlaybackFailure;
+        }
     }
 
     public Func<Task<string?>>? SelectInputRequested { get; set; }
@@ -77,11 +95,19 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     public bool HasVideo => Duration > 0;
     public bool HasStatus => !string.IsNullOrEmpty(StatusText);
     public string PlayActionText => IsPlaying ? Strings.AnimatedGifTrimmer_Pause : Strings.AnimatedGifTrimmer_Play;
-    public bool CanEdit => HasVideo && !IsExporting;
+    /// <summary>True when the system plays the video (Windows); otherwise FFmpeg shows still frames and there is no playback.</summary>
+    public bool UsesNativePlayback { get; }
+    public bool ShowsFramePreview => HasVideo && !UsesNativePlayback;
+    public bool ShowsPlayer => HasVideo && UsesNativePlayback;
+    public FeatureSupport Support => FileMediaFeatureSupport.ForUI(_getSupport());
+    public string? SupportReason => _disposed ? null : Support.Reason;
+    public bool CanSelect => !_disposed && Support.IsSupported;
+    public bool CanEdit => CanSelect && HasVideo && !IsExporting;
+    public bool CanPlay => CanEdit && UsesNativePlayback;
     public bool CanTrim => CanEdit && (Start >= 0.001 || End <= Duration - 0.001);
-    public bool CanBrowse => !IsExporting;
+    public bool CanBrowse => CanSelect && !IsExporting;
     public bool IsWorking => IsLoading || IsExporting;
-    public bool CanUsePrimaryAction => IsExporting || CanTrim;
+    public bool CanUsePrimaryAction => !_disposed && (IsExporting || CanTrim);
     public bool HasOutput => !string.IsNullOrEmpty(OutputFilePath);
     public System.Windows.Input.ICommand PrimaryActionCommand => IsExporting ? CancelCommand : ExportCommand;
     public string PrimaryActionText => IsExporting ? Strings.VideoTrimmer_Cancel : Strings.VideoTrimmer_Export;
@@ -106,12 +132,14 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
 
     public void SetStartTime(string? text)
     {
+        if (!CanEdit) return;
         if (TryParseTime(text, out double seconds)) Start = seconds;
         OnPropertyChanged(nameof(StartTimeText));
     }
 
     public void SetEndTime(string? text)
     {
+        if (!CanEdit) return;
         if (TryParseTime(text, out double seconds)) End = seconds;
         OnPropertyChanged(nameof(EndTimeText));
     }
@@ -136,20 +164,21 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task BrowseAsync()
     {
-        if (!CanBrowse || SelectInputRequested == null) return;
+        if (!CheckSupport() || !CanBrowse || SelectInputRequested == null) return;
         try
         {
             string? file = await SelectInputRequested();
-            if (file != null && !_disposed) await LoadInputAsync(file);
+            if (file != null && !_disposed && CheckSupport()) await LoadInputAsync(file);
         }
         catch (Exception ex) { StatusText = ex.Message; }
     }
 
     public async Task LoadInputAsync(string file)
     {
-        if (!CanBrowse || _disposed) return;
+        if (!CheckSupport() || !CanBrowse) return;
         _loadCancellation?.Cancel();
-        _player.Unload();
+        _seekCancellation?.Cancel();
+        if (UsesNativePlayback) _player!.Unload();
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _loadCancellation = cancellation;
         CancellationToken token = cancellation.Token;
@@ -163,7 +192,12 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
         try
         {
             if (!File.Exists(file)) throw new FileNotFoundException(Strings.VideoTrimmer_InvalidVideo);
-            VideoPlaybackInfo info = await _player.LoadAsync(file, token);
+            if (!UsesNativePlayback)
+            {
+                await LoadFramePreviewAsync(file, token);
+                return;
+            }
+            VideoPlaybackInfo info = await _player!.LoadAsync(file, token);
             token.ThrowIfCancellationRequested();
             _updatingPlaybackPosition = true;
             try
@@ -177,14 +211,10 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
             // Thumbnail failures are nonfatal; native playback may support formats the reader cannot convert.
             try
             {
-                var thumbnails = await NativeVideoThumbnails.CreateAsync(file, info.Duration, token);
-                if (token.IsCancellationRequested || _disposed)
-                {
-                    foreach (var thumbnail in thumbnails) thumbnail.Image.Dispose();
-                    token.ThrowIfCancellationRequested();
-                    return;
-                }
-                _thumbnails.AddRange(thumbnails);
+                IReadOnlyList<VideoThumbnail> thumbnails = await PlatformServices.Current.VideoPlayback.CreateThumbnailsAsync(file, info.Duration, 12, token);
+                token.ThrowIfCancellationRequested();
+                if (_disposed) return;
+                _thumbnails.AddRange(thumbnails.Select(thumbnail => new VideoTrimmerThumbnail(thumbnail.Position, ToBitmap(thumbnail.Image))));
                 OnPropertyChanged(nameof(Thumbnails));
             }
             catch (OperationCanceledException) { throw; }
@@ -224,21 +254,125 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
         }
 
         OnPropertyChanged(nameof(PositionText));
-        if (HasVideo && !_disposed && !_updatingPlaybackPosition) _player.Seek(value);
+        if (!HasVideo || _disposed || _updatingPlaybackPosition) return;
+        if (UsesNativePlayback) _player!.Seek(value);
+        else if (CanSelect) _ = RefreshPreviewAsync();
+    }
+
+    /// <summary>Duration and a filmstrip through FFmpeg, for systems without video playback.</summary>
+    private async Task LoadFramePreviewAsync(string file, CancellationToken token)
+    {
+        if (!CheckSupport()) return;
+        double duration = await _service.GetDurationAsync(file, token);
+        token.ThrowIfCancellationRequested();
+        if (!CheckSupport()) return;
+        Duration = duration;
+        End = duration;
+        Position = 0;
+        // A fixed number of sparse input seeks bounds work even for hours-long recordings.
+        for (int i = 0; i < 12; i++)
+        {
+            if (!CheckSupport()) return;
+            double position = duration * i / 12;
+            byte[] bytes = await _service.GetFrameAsync(file, position, token);
+            token.ThrowIfCancellationRequested();
+            if (!CheckSupport()) return;
+            using MemoryStream stream = new(bytes);
+            Bitmap bitmap = new(stream);
+            _thumbnails.Add(new(position, bitmap));
+            OnPropertyChanged(nameof(Thumbnails));
+            if (Preview == null)
+            {
+                Preview = bitmap;
+                PreviewText = Strings.VideoTrimmer_CachedPreview;
+            }
+        }
+
+        StatusText = string.Empty;
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (!CanSelect || !CheckSupport()) return;
+        _seekCancellation?.Cancel();
+        using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _seekCancellation = cancellation;
+        CancellationToken token = cancellation.Token;
+        // Avoid seeking exactly to EOF, where no frame exists.
+        double target = Math.Min(Position, Math.Max(0, Duration - 0.1));
+        long key = (long)Math.Round(target * 1000);
+        try
+        {
+            var cached = _frames.First;
+            while (cached != null && cached.Value.Key != key) cached = cached.Next;
+            if (cached != null)
+            {
+                Preview = cached.Value.Image;
+                _frames.Remove(cached);
+                _frames.AddFirst(cached);
+                PreviewText = string.Format(Strings.VideoTrimmer_FrameAt, FormatTime(target));
+                return;
+            }
+
+            if (_thumbnails.Count > 0)
+            {
+                Preview = _thumbnails.MinBy(x => Math.Abs(x.Position - target))!.Image;
+                PreviewText = Strings.VideoTrimmer_CachedPreview;
+            }
+
+            await Task.Delay(220, token);
+            await _previewGate.WaitAsync(token);
+            try
+            {
+                if (!CheckSupport()) return;
+                byte[] bytes = await _service.GetFrameAsync(InputFilePath, target, token);
+                token.ThrowIfCancellationRequested();
+                if (!CheckSupport()) return;
+                using MemoryStream stream = new(bytes);
+                Bitmap bitmap = new(stream);
+                Preview = bitmap;
+                PreviewText = string.Format(Strings.VideoTrimmer_FrameAt, FormatTime(target));
+                _frames.AddFirst((key, bitmap));
+                if (_frames.Count > 48)
+                {
+                    _frames.Last!.Value.Image.Dispose();
+                    _frames.RemoveLast();
+                }
+            }
+            finally { _previewGate.Release(); }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested) PreviewText = ex.Message;
+        }
+        finally
+        {
+            if (_seekCancellation == cancellation) _seekCancellation = null;
+        }
+    }
+
+    private static unsafe Bitmap ToBitmap(PixelBuffer image)
+    {
+        fixed (byte* pixels = image.Pixels)
+        {
+            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Unpremul, (IntPtr)pixels, new PixelSize(image.Width, image.Height),
+                new Vector(96, 96), image.Stride);
+        }
     }
 
     private void UpdatePlaybackPosition(double position)
     {
         if (_disposed || !HasVideo) return;
         bool reachedEnd = IsPlaying && position >= End;
-        if (reachedEnd) _player.Pause();
+        if (reachedEnd) _player!.Pause();
         _updatingPlaybackPosition = true;
         try
         {
             Position = reachedEnd ? End : position;
         }
         finally { _updatingPlaybackPosition = false; }
-        if (reachedEnd) _player.Seek(End);
+        if (reachedEnd) _player!.Seek(End);
     }
 
     private void UpdatePlaybackState(bool playing) => IsPlaying = playing;
@@ -256,17 +390,17 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void TogglePlay()
     {
-        if (!CanEdit) return;
-        if (IsPlaying) _player.Pause();
+        if (!CanPlay) return;
+        if (IsPlaying) _player!.Pause();
         else
         {
             if (Position < Start || Position >= End - 0.001) Position = Start;
-            _player.Play();
+            _player!.Play();
         }
     }
 
-    [RelayCommand] private void StepBackward() { if (CanEdit) _player.StepFrame(false); }
-    [RelayCommand] private void StepForward() { if (CanEdit) _player.StepFrame(true); }
+    [RelayCommand] private void StepBackward() { if (CanPlay) _player!.StepFrame(false); }
+    [RelayCommand] private void StepForward() { if (CanPlay) _player!.StepFrame(true); }
     partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayActionText));
     partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(HasStatus));
 
@@ -298,6 +432,9 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     partial void OnDurationChanged(double value)
     {
         OnPropertyChanged(nameof(HasVideo));
+        OnPropertyChanged(nameof(ShowsFramePreview));
+        OnPropertyChanged(nameof(ShowsPlayer));
+        OnPropertyChanged(nameof(CanPlay));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanTrim));
         OnPropertyChanged(nameof(CanUsePrimaryAction));
@@ -312,8 +449,9 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(IsWorking));
     partial void OnIsExportingChanged(bool value)
     {
-        if (value) _player.Pause();
+        if (value && UsesNativePlayback) _player!.Pause();
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanPlay));
         OnPropertyChanged(nameof(CanTrim));
         OnPropertyChanged(nameof(CanBrowse));
         OnPropertyChanged(nameof(IsWorking));
@@ -337,7 +475,7 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task ExportAsync()
     {
-        if (!CanTrim || SelectOutputRequested == null || _disposed) return;
+        if (!CheckSupport() || !CanTrim || SelectOutputRequested == null || _disposed) return;
         IsExporting = true;
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _exportCancellation = cancellation;
@@ -352,12 +490,14 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
                 _service.FFmpegPath = ffmpegPath;
             }
             string extension = Precise ? ".mp4" : Path.GetExtension(InputFilePath);
+            if (!CheckSupport()) return;
             string? output = await SelectOutputRequested(Path.GetFileNameWithoutExtension(InputFilePath) + "-trimmed" + extension);
-            if (output == null) return;
+            if (output == null || !CheckSupport()) return;
             cancellation.Token.ThrowIfCancellationRequested();
             _loadCancellation?.Cancel();
             Progress = 0;
             StatusText = Strings.VideoTrimmer_Exporting;
+            if (!CheckSupport()) return;
             await _service.TrimAsync(InputFilePath, output, Start, End, Duration, Precise,
                 new Progress<double>(value => { if (!cancellation.IsCancellationRequested && !_disposed) Progress = value; }), cancellation.Token);
             Progress = 100;
@@ -385,10 +525,29 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
         if (errorMessage != null && !_disposed) ShowErrorRequested?.Invoke(errorMessage);
     }
 
+    private bool CheckSupport()
+    {
+        if (_disposed) return false;
+        FeatureSupport support = Support;
+        OnPropertyChanged(nameof(SupportReason));
+        OnPropertyChanged(nameof(CanSelect));
+        OnPropertyChanged(nameof(CanBrowse));
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanPlay));
+        OnPropertyChanged(nameof(CanTrim));
+        OnPropertyChanged(nameof(CanUsePrimaryAction));
+        if (!support.IsSupported && !_disposed) StatusText = support.Reason!;
+        return support.IsSupported;
+    }
+
     private void ClearThumbnails()
     {
+        Preview = null;
+        PreviewText = Strings.VideoTrimmer_PreviewHint;
         foreach (var thumbnail in _thumbnails) thumbnail.Image.Dispose();
         _thumbnails.Clear();
+        foreach (var frame in _frames) frame.Image.Dispose();
+        _frames.Clear();
         OnPropertyChanged(nameof(Thumbnails));
     }
 
@@ -398,10 +557,14 @@ public sealed partial class VideoTrimmerViewModel : ViewModelBase, IDisposable
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
-        _player.PositionChanged -= UpdatePlaybackPosition;
-        _player.IsPlayingChanged -= UpdatePlaybackState;
-        _player.PlaybackFailed -= HandlePlaybackFailure;
-        _player.Dispose();
+        OnPropertyChanged(nameof(SupportReason));
+        if (_player != null)
+        {
+            _player.PositionChanged -= UpdatePlaybackPosition;
+            _player.IsPlayingChanged -= UpdatePlaybackState;
+            _player.PlaybackFailed -= HandlePlaybackFailure;
+            _player.Dispose();
+        }
         ClearThumbnails();
     }
 }

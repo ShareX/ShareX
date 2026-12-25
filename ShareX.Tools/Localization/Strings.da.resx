@@ -343,6 +343,9 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Dette udsnit kræver tidligere billeder og kan ikke gemmes tabsfrit. Vælg beskæringstilstanden Genkodning, og gem igen.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>GPU-behandling er ikke tilgængelig på dette system. Brug automatisk behandling eller CPU-behandling.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Baggrunden blev fjernet på {0} ms.</value>
   </data>
@@ -1208,6 +1211,9 @@ Filsti: {0}</value>
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Bredde: {2}  Højde: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Denne indstilling er ikke tilgængelig for det valgte vindue.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Unavngivet vindue</value>
   </data>
@@ -1522,6 +1528,9 @@ Filsti: {0}</value>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Mus highlighter</value>
   </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Fremhævning af musen er ikke tilgængelig på dette skrivebord.</value>
+  </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -1812,6 +1821,9 @@ Filsti: {0}</value>
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Vinduesskygge</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Optagelse af et område er ikke tilgængelig i dette skrivebordsmiljø.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Udklipsholder indeholder intet billede.</value>

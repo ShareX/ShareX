@@ -26,8 +26,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System.Collections.ObjectModel;
-using System.Drawing;
 using AvaloniaBitmap = Avalonia.Media.Imaging.Bitmap;
 
 namespace ShareX.Tools;
@@ -36,7 +36,8 @@ public sealed record InspectWindowProperty(string Name, string Value, bool IsMul
 
 public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
 {
-    private WindowInfo? _selectedWindow;
+    private WindowDetails? _selectedWindow;
+    private long _selectedWindowHandle;
     private bool _updating;
     private IntPtr _ignoredWindowHandle;
 
@@ -50,6 +51,10 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
     private bool _hasSelection;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeTopMost))]
+    [NotifyPropertyChangedFor(nameof(CanChangeOpacity))]
+    [NotifyPropertyChangedFor(nameof(TopMostSupportReason))]
+    [NotifyPropertyChangedFor(nameof(OpacitySupportReason))]
     private bool _isTopLevelWindow;
 
     [ObservableProperty]
@@ -74,8 +79,16 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private double _opacity = 100;
 
-    public bool CanRefresh => HasSelection;
+    public bool CanRefresh => HasSelection && CanPickWindow;
     public bool HasSelectedIcon => SelectedIcon != null;
+    public bool CanPickWindow => GetSupport(WindowManagementFeature.Inspect).IsSupported;
+    public bool CanPickControl => CanPickWindow && GetSupport(WindowManagementFeature.ChildControls).IsSupported;
+    public string? PickWindowSupportReason => GetReason(GetSupport(WindowManagementFeature.Inspect));
+    public string? PickControlSupportReason => CanPickWindow ? GetReason(GetSupport(WindowManagementFeature.ChildControls)) : PickWindowSupportReason;
+    public bool CanChangeTopMost => IsTopLevelWindow && _selectedWindow?.IsTopMost != null && GetSupport(WindowManagementFeature.TopMost).IsSupported;
+    public bool CanChangeOpacity => IsTopLevelWindow && _selectedWindow?.Opacity != null && GetSupport(WindowManagementFeature.Opacity).IsSupported;
+    public string? TopMostSupportReason => GetSettingReason(WindowManagementFeature.TopMost, _selectedWindow?.IsTopMost != null);
+    public string? OpacitySupportReason => GetSettingReason(WindowManagementFeature.Opacity, _selectedWindow?.Opacity != null);
     public string ClipboardText => string.Join(Environment.NewLine + Environment.NewLine,
         Details.Select(x => $"{x.Name}{Environment.NewLine}{x.Value}"));
 
@@ -87,12 +100,12 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
 
     public void SelectWindow(IntPtr handle, bool isTopLevelWindow)
     {
-        if (handle == IntPtr.Zero || handle == _ignoredWindowHandle)
+        if (handle == IntPtr.Zero || handle == _ignoredWindowHandle || !(isTopLevelWindow ? CanPickWindow : CanPickControl))
         {
             return;
         }
 
-        _selectedWindow = new WindowInfo(handle);
+        _selectedWindowHandle = handle.ToInt64();
         IsTopLevelWindow = isTopLevelWindow;
         SelectedListItem = null;
         UpdateWindowInfo();
@@ -113,6 +126,8 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
         {
             DisposeWindowList();
             Windows.Clear();
+            RefreshCapabilities();
+            if (!CanPickWindow) return;
             foreach (InspectWindowListItem window in InspectWindowService.GetVisibleWindows(_ignoredWindowHandle))
             {
                 Windows.Add(window);
@@ -128,23 +143,22 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void Refresh()
     {
-        if (_selectedWindow != null)
+        if (_selectedWindowHandle != 0)
         {
-            _selectedWindow = new WindowInfo(_selectedWindow.Handle);
             UpdateWindowInfo();
         }
     }
 
     partial void OnIsTopMostChanged(bool value)
     {
-        if (_updating || !IsTopLevelWindow || _selectedWindow == null)
+        if (_updating || !CanChangeTopMost || _selectedWindow == null)
         {
             return;
         }
 
         try
         {
-            new WindowInfo(_selectedWindow.Handle).TopMost = value;
+            PlatformServices.Current.WindowManagement.SetTopMost(_selectedWindow.Handle, value);
             Refresh();
         }
         catch (Exception ex)
@@ -155,7 +169,7 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
 
     partial void OnOpacityChanged(double value)
     {
-        if (_updating || !IsTopLevelWindow || _selectedWindow == null)
+        if (_updating || !CanChangeOpacity || _selectedWindow == null)
         {
             return;
         }
@@ -163,7 +177,10 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
         try
         {
             double percentage = Math.Clamp(value, 10, 100);
-            new WindowInfo(_selectedWindow.Handle).Opacity = (byte)Math.Round(percentage / 100d * 255d);
+            if (!PlatformServices.Current.WindowManagement.SetOpacity(_selectedWindow.Handle, (byte)Math.Round(percentage / 100d * 255d)))
+            {
+                Refresh();
+            }
         }
         catch (Exception ex)
         {
@@ -173,7 +190,7 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
 
     private void UpdateWindowInfo()
     {
-        if (_selectedWindow == null)
+        if (_selectedWindowHandle == 0)
         {
             ClearSelection();
             return;
@@ -182,26 +199,34 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
         _updating = true;
         try
         {
-            IntPtr handle = _selectedWindow.Handle;
-            string title = TryGet(() => _selectedWindow.Text);
-            string className = TryGet(() => _selectedWindow.ClassName);
-            string processName = TryGet(() => _selectedWindow.ProcessName);
-            string processFileName = TryGet(() => _selectedWindow.ProcessFileName);
-            string processId = TryGet(() => _selectedWindow.ProcessId.ToString());
-            Rectangle windowRectangle = TryGet(() => _selectedWindow.Rectangle, Rectangle.Empty);
-            Rectangle clientRectangle = TryGet(() => _selectedWindow.ClientRectangle, Rectangle.Empty);
-            string styles = TryGet(() => _selectedWindow.Style.ToString().Replace(", ", Environment.NewLine));
-            string extendedStyles = TryGet(() => _selectedWindow.ExStyle.ToString().Replace(", ", Environment.NewLine));
+            IWindowManagementService service = PlatformServices.Current.WindowManagement;
+            _selectedWindow = service.GetSupport(WindowManagementFeature.Inspect).IsSupported ? service.GetDetails(_selectedWindowHandle) : null;
+            if (_selectedWindow == null)
+            {
+                ClearSelection();
+                return;
+            }
+
+            long handle = _selectedWindow.Handle;
+            string title = _selectedWindow.Title;
+            string className = _selectedWindow.ClassName ?? string.Empty;
+            string processName = _selectedWindow.ProcessName ?? string.Empty;
+            string processFileName = _selectedWindow.ProcessPath ?? string.Empty;
+            string processId = _selectedWindow.ProcessId?.ToString() ?? string.Empty;
+            PlatformRectangle windowRectangle = _selectedWindow.Bounds;
+            PlatformRectangle clientRectangle = _selectedWindow.ClientBounds ?? default;
+            string styles = string.Join(Environment.NewLine, _selectedWindow.Styles);
+            string extendedStyles = string.Join(Environment.NewLine, _selectedWindow.ExtendedStyles);
 
             SelectedTitle = string.IsNullOrWhiteSpace(title) ? Localization.Strings.InspectWindowViewModel_Untitled_window : title;
             SelectedSubtitle = string.IsNullOrWhiteSpace(processName)
                 ? className
                 : string.IsNullOrWhiteSpace(className) ? processName : $"{processName}  |  {className}";
             SelectedType = IsTopLevelWindow ? Localization.Strings.InspectWindowViewModel_Window : Localization.Strings.InspectWindowViewModel_Control;
-            ReplaceSelectedIcon(InspectWindowService.GetWindowIcon(handle));
+            ReplaceSelectedIcon(InspectWindowService.GetWindowIcon(new IntPtr(handle)));
             Details =
             [
-                new(Localization.Strings.InspectWindowViewModel_Window_handle, $"0x{handle.ToInt64():X8}"),
+                new(Localization.Strings.InspectWindowViewModel_Window_handle, $"0x{handle:X8}"),
                 new(Localization.Strings.InspectWindowViewModel_Window_title, title),
                 new(Localization.Strings.InspectWindowViewModel_Class_name, className),
                 new(Localization.Strings.InspectWindowViewModel_Process_name, processName),
@@ -215,12 +240,13 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
 
             if (IsTopLevelWindow)
             {
-                IsTopMost = TryGet(() => _selectedWindow.TopMost, false);
-                byte opacity = TryGet(() => _selectedWindow.Opacity, (byte)255);
+                IsTopMost = _selectedWindow.IsTopMost ?? false;
+                byte opacity = _selectedWindow.Opacity ?? 255;
                 Opacity = Math.Round(opacity / 255d * 100d);
             }
 
             HasSelection = true;
+            RefreshCapabilities();
         }
         catch (Exception ex)
         {
@@ -236,6 +262,7 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
     private void ClearSelection()
     {
         _selectedWindow = null;
+        _selectedWindowHandle = 0;
         HasSelection = false;
         IsTopLevelWindow = false;
         SelectedTitle = Localization.Strings.InspectWindowViewModel_No_target_selected;
@@ -245,37 +272,39 @@ public sealed partial class InspectWindowViewModel : ViewModelBase, IDisposable
         Details = [];
         IsTopMost = false;
         Opacity = 100;
+        RefreshCapabilities();
     }
 
-    private static string FormatRectangle(Rectangle rectangle)
+    private static FeatureSupport GetSupport(WindowManagementFeature feature) => PlatformServices.Current.WindowManagement.GetSupport(feature);
+
+    private static string? GetReason(FeatureSupport support) => support.IsSupported ? null : support.Reason;
+
+    private string? GetSettingReason(WindowManagementFeature feature, bool hasValue)
+    {
+        FeatureSupport support = GetSupport(feature);
+        if (!support.IsSupported) return support.Reason;
+        return IsTopLevelWindow && _selectedWindow != null && !hasValue
+            ? Localization.Strings.InspectWindowViewModel_Selected_window_setting_unavailable : null;
+    }
+
+    private void RefreshCapabilities()
+    {
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(CanPickWindow));
+        OnPropertyChanged(nameof(CanPickControl));
+        OnPropertyChanged(nameof(PickWindowSupportReason));
+        OnPropertyChanged(nameof(PickControlSupportReason));
+        OnPropertyChanged(nameof(CanChangeTopMost));
+        OnPropertyChanged(nameof(CanChangeOpacity));
+        OnPropertyChanged(nameof(TopMostSupportReason));
+        OnPropertyChanged(nameof(OpacitySupportReason));
+    }
+
+    private static string FormatRectangle(PlatformRectangle rectangle)
     {
         return rectangle.IsEmpty
             ? string.Empty
             : string.Format(Localization.Strings.InspectWindowViewModel_Rectangle_format, rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
-    }
-
-    private static string TryGet(Func<string> valueFactory)
-    {
-        try
-        {
-            return valueFactory() ?? string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
-
-    private static T TryGet<T>(Func<T> valueFactory, T fallback)
-    {
-        try
-        {
-            return valueFactory();
-        }
-        catch
-        {
-            return fallback;
-        }
     }
 
     private void DisposeWindowList()

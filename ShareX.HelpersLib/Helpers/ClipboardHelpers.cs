@@ -23,9 +23,11 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Threading.Tasks;
 using System.Linq;
 using System.Text;
 using Bitmap = SkiaSharp.SKBitmap;
@@ -57,10 +59,21 @@ namespace ShareX.HelpersLib
             return ClipboardHelpersEx.DIBV5ToBitmap(data);
         }
 
+        /// <summary>The platform's clipboard where the UI toolkit's cannot be read by other applications (Wayland), otherwise null.</summary>
+        private static IClipboardService PlatformClipboardForWriting =>
+            PlatformServices.IsInitialized && PlatformServices.Current.Clipboard.PreferredForWriting ? PlatformServices.Current.Clipboard : null;
+
+        private static bool Run(Func<IClipboardService, Task<bool>> write, IClipboardService clipboard) =>
+            Task.Run(() => write(clipboard)).GetAwaiter().GetResult();
+
         public static bool CopyText(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
-            try { return AvaloniaClipboard.SetText(text); }
+            try
+            {
+                IClipboardService platform = PlatformClipboardForWriting;
+                return platform != null ? Run(x => x.SetTextAsync(text), platform) : AvaloniaClipboard.SetText(text);
+            }
             catch (Exception e) { DebugHelper.WriteException(e, "Clipboard copy text failed."); return false; }
         }
 
@@ -71,7 +84,10 @@ namespace ShareX.HelpersLib
             {
                 using MemoryStream png = new();
                 img.Save(png, ImageFormat.Png);
-                return AvaloniaClipboard.SetImage(png.ToArray(), OperatingSystem.IsWindows() ? CreateDib(img) : null, CreateImageHtml(fileName));
+                IClipboardService platform = PlatformClipboardForWriting;
+                if (platform != null) return Run(x => x.SetImageAsync(png.ToArray()), platform);
+                return AvaloniaClipboard.SetImage(png.ToArray(), PlatformServices.Current.Clipboard.FormatNames.Dib != null ? CreateDib(img) : null,
+                    CreateImageHtml(fileName));
             }
             catch (Exception e) { DebugHelper.WriteException(e, "Clipboard copy image failed."); return false; }
         }
@@ -80,7 +96,7 @@ namespace ShareX.HelpersLib
         {
             if (!HelpersOptions.UseAlternativeClipboardCopyImage || string.IsNullOrEmpty(fileName)) return null;
             string html = $"<img src=\"{fileName}\"/>";
-            return OperatingSystem.IsWindows() ? GenerateHTMLFragment(html) : html;
+            return PlatformServices.Current.Clipboard.EncodeHtml(html);
         }
 
         // CF_DIB without the BITMAPFILEHEADER. The default is an opaque 24 bpp bottom-up DIB,
@@ -108,7 +124,11 @@ namespace ShareX.HelpersLib
         public static bool CopyFile(string[] paths)
         {
             if (paths == null || paths.Length == 0) return false;
-            try { return AvaloniaClipboard.SetFiles(paths); }
+            try
+            {
+                IClipboardService platform = PlatformClipboardForWriting;
+                return platform != null ? Run(x => x.SetFilesAsync(paths), platform) : AvaloniaClipboard.SetFiles(paths);
+            }
             catch (Exception e) { DebugHelper.WriteException(e, "Clipboard copy file failed."); return false; }
         }
 
@@ -206,37 +226,6 @@ namespace ShareX.HelpersLib
             }
 
             return null;
-        }
-
-        private static string GenerateHTMLFragment(string html)
-        {
-            StringBuilder sb = new StringBuilder();
-
-            string header = "Version:0.9\r\nStartHTML:<<<<<<<<<1\r\nEndHTML:<<<<<<<<<2\r\nStartFragment:<<<<<<<<<3\r\nEndFragment:<<<<<<<<<4\r\n";
-            string startHTML = "<html>\r\n<body>\r\n";
-            string startFragment = "<!--StartFragment-->";
-            string endFragment = "<!--EndFragment-->";
-            string endHTML = "\r\n</body>\r\n</html>";
-
-            sb.Append(header);
-
-            int startHTMLLength = header.Length;
-            int startFragmentLength = startHTMLLength + startHTML.Length + startFragment.Length;
-            int endFragmentLength = startFragmentLength + Encoding.UTF8.GetByteCount(html);
-            int endHTMLLength = endFragmentLength + endFragment.Length + endHTML.Length;
-
-            sb.Replace("<<<<<<<<<1", startHTMLLength.ToString("D10"));
-            sb.Replace("<<<<<<<<<2", endHTMLLength.ToString("D10"));
-            sb.Replace("<<<<<<<<<3", startFragmentLength.ToString("D10"));
-            sb.Replace("<<<<<<<<<4", endFragmentLength.ToString("D10"));
-
-            sb.Append(startHTML);
-            sb.Append(startFragment);
-            sb.Append(html);
-            sb.Append(endFragment);
-            sb.Append(endHTML);
-
-            return sb.ToString();
         }
 
         public static bool ContainsImage() => Contains(ClipboardDataFormats.Bitmap);

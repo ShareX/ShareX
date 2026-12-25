@@ -32,12 +32,13 @@ using Avalonia.Media;
 using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
 using ShareX.Icons;
+using ShareX.Platform;
+using SkiaSharp;
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaBitmap = Avalonia.Media.Imaging.Bitmap;
-using DrawingBitmap = SkiaSharp.SKBitmap;
-using ImageFormat = SkiaSharp.SKEncodedImageFormat;
 
 namespace ShareX.ScreenCaptureLib;
 
@@ -46,14 +47,17 @@ public partial class ScrollingCaptureWindow : Window
     private static readonly Cursor PanCursor = new(StandardCursorType.SizeAll);
 
     private readonly ScrollingCaptureService _service;
-    private readonly Action<DrawingBitmap>? _uploadRequested;
+    private readonly ScrollingCaptureWindowViewModel _viewModel;
+    private readonly Action<SKBitmap>? _uploadRequested;
     private readonly Action? _playNotificationSound;
     private AvaloniaBitmap? _previewBitmap;
-    private bool _captureOperation;
+    private bool _serviceDisposed;
     private bool _closeRequested;
     private bool _isPanning;
     private Point _panStart;
     private Vector _panStartOffset;
+
+    public bool IsCapturing => !_viewModel.IsClosed && _service.IsCapturing;
 
     public ScrollingCaptureWindow()
         : this(new ScrollingCaptureOptions(), null, null, null)
@@ -62,18 +66,35 @@ public partial class ScrollingCaptureWindow : Window
 
     public ScrollingCaptureWindow(
         ScrollingCaptureOptions options,
-        Action<DrawingBitmap>? uploadRequested,
+        Action<SKBitmap>? uploadRequested,
         Action? playNotificationSound,
         RegionCaptureOptions? regionCaptureOptions)
     {
         _service = new ScrollingCaptureService(options, regionCaptureOptions);
+        _viewModel = new ScrollingCaptureWindowViewModel();
         _uploadRequested = uploadRequested;
         _playNotificationSound = playNotificationSound;
 
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
-        ScrollMethodInput.ItemsSource = Helpers.GetLocalizedEnumDescriptions<ScrollMethod>();
-        WindowState = Avalonia.Controls.WindowState.Minimized;
+        ScrollMethodInput.ItemsSource = Helpers.GetEnums<ScrollMethod>().Select(method =>
+        {
+            FeatureSupport support = _viewModel.GetSupport(method);
+            ComboBoxItem item = new() { Content = method.GetLocalizedDescription(), IsEnabled = support.IsSupported };
+            ToolTip.SetTip(item, support.IsSupported ? null : support.Reason);
+            ToolTip.SetShowOnDisabled(item, true);
+            return item;
+        }).ToArray();
+        RefreshCaptureControls();
+        if (HidesInsteadOfMinimizing)
+        {
+            // Shown invisible, then hidden while the region is selected (see GetOutOfTheWay).
+            Opacity = 0;
+        }
+        else
+        {
+            WindowState = Avalonia.Controls.WindowState.Minimized;
+        }
 
         Opened += OnOpened;
         Activated += OnActivated;
@@ -83,6 +104,8 @@ public partial class ScrollingCaptureWindow : Window
 
     public async Task StartStopAsync()
     {
+        if (_viewModel.IsClosed) return;
+
         if (_service.IsCapturing)
         {
             StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Stopping_capture;
@@ -90,7 +113,7 @@ public partial class ScrollingCaptureWindow : Window
             return;
         }
 
-        if (!_captureOperation)
+        if (!_viewModel.IsBusy)
         {
             await SelectWindowAsync();
         }
@@ -113,35 +136,68 @@ public partial class ScrollingCaptureWindow : Window
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_service.IsCapturing)
+        if (_viewModel.IsBusy || _service.IsCapturing)
         {
             _closeRequested = true;
-            _service.StopCapture();
-            e.Cancel = true;
+            if (_service.IsCapturing) _service.StopCapture();
+            else _viewModel.Close();
+            e.Cancel = e.CloseReason != WindowCloseReason.OSShutdown;
         }
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _viewModel.Close();
         _previewBitmap?.Dispose();
-        _service.Dispose();
+        _previewBitmap = null;
+        // A selector has no cancellation contract. Let it finish before disposing its service.
+        if (!_viewModel.IsBusy) DisposeService();
+    }
+
+    private static bool HidesInsteadOfMinimizing => PlatformServices.IsInitialized && PlatformServices.Current.Windows.HidesInsteadOfMinimizing;
+
+    private void GetOutOfTheWay()
+    {
+        if (HidesInsteadOfMinimizing)
+        {
+            Hide();
+        }
+        else
+        {
+            WindowState = Avalonia.Controls.WindowState.Minimized;
+        }
     }
 
     private async Task SelectWindowAsync()
     {
-        _captureOperation = true;
-        OptionsOverlay.IsVisible = false;
-        WindowState = Avalonia.Controls.WindowState.Minimized;
+        // Ask for the input permission (macOS Accessibility) first, so its prompt is not answered in the middle of a capture.
+        if (PlatformServices.IsInitialized && !PlatformServices.Current.Input.RequestPermission())
+        {
+            SetStatus(ScrollingCaptureStatus.Failed);
+            StatusText.Text = GetUnavailableReason();
+            RestoreAndActivate();
+            RefreshCaptureControls();
+            return;
+        }
 
         try
         {
-            await Task.Delay(250);
+            ScrollingCaptureWindowViewModel.StartResult result = await _viewModel.TryCaptureAsync(_service.Options,
+                () =>
+                {
+                    OptionsOverlay.IsVisible = false;
+                    GetOutOfTheWay();
+                    RefreshCaptureControls();
+                }, () => Task.Delay(250), _service.SelectWindowAsync, CaptureSelectedWindowAsync);
 
-            if (await _service.SelectWindowAsync())
+            if (_viewModel.IsClosed) return;
+            if (result == ScrollingCaptureWindowViewModel.StartResult.Unavailable)
             {
-                await CaptureSelectedWindowAsync();
+                SetStatus(ScrollingCaptureStatus.Failed);
+                StatusText.Text = GetUnavailableReason();
+                RestoreAndActivate();
             }
-            else
+            else if (result == ScrollingCaptureWindowViewModel.StartResult.Cancelled)
             {
                 StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Selection_cancelled;
                 RestoreAndActivate();
@@ -150,15 +206,28 @@ public partial class ScrollingCaptureWindow : Window
         catch (Exception ex)
         {
             DebugHelper.WriteException(ex);
-            StatusText.Text = ex.Message;
+            if (_viewModel.IsClosed) return;
             SetStatus(ScrollingCaptureStatus.Failed);
+            StatusText.Text = ex.Message;
             RestoreAndActivate();
             ex.ShowError();
         }
         finally
         {
-            _captureOperation = false;
+            if (_viewModel.IsClosed)
+            {
+                DisposeService();
+                if (_closeRequested) Close();
+            }
+            else RefreshCaptureControls();
         }
+    }
+
+    private void DisposeService()
+    {
+        if (_serviceDisposed) return;
+        _serviceDisposed = true;
+        _service.Dispose();
     }
 
     private async Task CaptureSelectedWindowAsync()
@@ -173,21 +242,32 @@ public partial class ScrollingCaptureWindow : Window
         try
         {
             ScrollingCaptureStatus status = await _service.StartCaptureAsync();
+            if (_viewModel.IsClosed) return;
             SetStatus(status);
+            if (status == ScrollingCaptureStatus.Failed && !string.IsNullOrWhiteSpace(_service.FailureReason))
+            {
+                // For example a missing Accessibility permission on macOS: say so, not only in the status line.
+                StatusText.Text = _service.FailureReason;
+                RestoreAndActivate();
+                ShareX.AvaloniaUI.MessageBox.Show(this, _service.FailureReason, "ShareX", ShareX.AvaloniaUI.MessageBoxButtons.OK, ShareX.AvaloniaUI.MessageBoxIcon.Warning);
+            }
             _playNotificationSound?.Invoke();
         }
         catch (Exception ex)
         {
             DebugHelper.WriteException(ex);
-            StatusText.Text = ex.Message;
+            if (_viewModel.IsClosed) return;
             SetStatus(ScrollingCaptureStatus.Failed);
+            StatusText.Text = ex.Message;
             ex.ShowError();
         }
         finally
         {
-            SetCaptureControlsEnabled(true);
-            LoadImage(_service.Result);
-            RestoreAndActivate();
+            if (!_viewModel.IsClosed)
+            {
+                LoadImage(_service.Result);
+                RestoreAndActivate();
+            }
         }
 
         if (_service.Options.AutoUpload)
@@ -203,10 +283,19 @@ public partial class ScrollingCaptureWindow : Window
 
     private void SetCaptureControlsEnabled(bool enabled)
     {
-        CaptureButton.IsEnabled = enabled;
+        FeatureSupport support = _viewModel.GetSupport(_service.Options.ScrollMethod, _service.Options.AutoScrollTop);
+        CaptureButton.IsEnabled = enabled && support.IsSupported;
+        ToolTip.SetTip(CaptureButton, support.IsSupported ? null : support.Reason);
+        ToolTip.SetShowOnDisabled(CaptureButton, true);
         OptionsButton.IsEnabled = enabled;
         UploadButton.IsEnabled = enabled && _service.Result != null;
         CopyButton.IsEnabled = enabled && _service.Result != null;
+    }
+
+    private void RefreshCaptureControls()
+    {
+        if (_viewModel.IsClosed) return;
+        SetCaptureControlsEnabled(!_viewModel.IsBusy && !_service.IsCapturing);
     }
 
     private void SetStatus(ScrollingCaptureStatus status)
@@ -231,16 +320,15 @@ public partial class ScrollingCaptureWindow : Window
         }
     }
 
-    private void LoadImage(DrawingBitmap? bitmap)
+    private void LoadImage(SKBitmap? bitmap)
     {
         if (bitmap == null)
         {
             return;
         }
 
-        using MemoryStream stream = new();
-        bitmap.Save(stream, ImageFormat.Png);
-        stream.Position = 0;
+        using SKData data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        using MemoryStream stream = new(data.ToArray());
 
         AvaloniaBitmap preview = new(stream);
         _previewBitmap?.Dispose();
@@ -263,8 +351,14 @@ public partial class ScrollingCaptureWindow : Window
         CopyButton.IsEnabled = false;
     }
 
+    private string GetUnavailableReason() =>
+        _viewModel.GetSupport(_service.Options.ScrollMethod, _service.Options.AutoScrollTop).Reason is { Length: > 0 } reason
+            ? reason : Localization.Strings.ScrollingCaptureWindow_Unavailable;
+
     private void RestoreAndActivate()
     {
+        if (_viewModel.IsClosed) return;
+        Opacity = 1;
         WindowState = Avalonia.Controls.WindowState.Normal;
 
         if (!IsVisible)
@@ -272,20 +366,22 @@ public partial class ScrollingCaptureWindow : Window
             Show();
         }
 
+        // On macOS the window only comes to the front when ShareX itself is active.
+        PlatformServices.Current.Windows.ActivateOwnApplication();
         Activate();
     }
 
     private void UploadResult()
     {
-        if (_service.Result != null)
+        if (!_viewModel.IsClosed && !_service.IsCapturing && _service.Result != null)
         {
-            _uploadRequested?.Invoke((DrawingBitmap)_service.Result.Copy());
+            _uploadRequested?.Invoke(_service.Result.Copy());
         }
     }
 
     private void CopyResult()
     {
-        if (_service.Result != null)
+        if (!_viewModel.IsClosed && !_service.IsCapturing && _service.Result != null)
         {
             ClipboardHelpers.CopyImage(_service.Result);
         }
@@ -301,6 +397,7 @@ public partial class ScrollingCaptureWindow : Window
 
     private void OnOptionsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
+        if (_viewModel.IsClosed || _viewModel.IsBusy) return;
         LoadOptions();
         OptionsOverlay.IsVisible = true;
     }
@@ -312,16 +409,21 @@ public partial class ScrollingCaptureWindow : Window
 
     private void OnSaveOptionsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        ScrollingCaptureOptions options = _service.Options;
-        options.StartDelay = Value(StartDelayInput);
-        options.AutoScrollTop = AutoScrollTopInput.IsChecked == true;
-        options.ScrollDelay = Value(ScrollDelayInput);
-        options.ScrollMethod = (ScrollMethod)Math.Max(0, ScrollMethodInput.SelectedIndex);
-        options.ScrollAmount = Value(ScrollAmountInput);
-        options.AutoUpload = AutoUploadInput.IsChecked == true;
-        options.ShowRegion = ShowRegionInput.IsChecked == true;
-        options.AutoIgnoreBottomEdge = AutoIgnoreBottomEdgeInput.IsChecked == true;
-        OptionsOverlay.IsVisible = false;
+        ScrollMethod method = (ScrollMethod)ScrollMethodInput.SelectedIndex;
+        bool autoScrollTop = AutoScrollTopInput.IsChecked == true;
+        if (_viewModel.TryChange(method, autoScrollTop, () =>
+        {
+            ScrollingCaptureOptions options = _service.Options;
+            options.StartDelay = Value(StartDelayInput);
+            options.AutoScrollTop = autoScrollTop;
+            options.ScrollDelay = Value(ScrollDelayInput);
+            options.ScrollMethod = method;
+            options.ScrollAmount = Value(ScrollAmountInput);
+            options.AutoUpload = AutoUploadInput.IsChecked == true;
+            options.ShowRegion = ShowRegionInput.IsChecked == true;
+            options.AutoIgnoreBottomEdge = AutoIgnoreBottomEdgeInput.IsChecked == true;
+        })) OptionsOverlay.IsVisible = false;
+        UpdateScrollAmountVisibility();
     }
 
     private void LoadOptions()
@@ -340,8 +442,33 @@ public partial class ScrollingCaptureWindow : Window
 
     private void OnScrollMethodChanged(object? sender, SelectionChangedEventArgs e) => UpdateScrollAmountVisibility();
 
+    private void OnOptionsAvailabilityChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UpdateScrollAmountVisibility();
+
     private void UpdateScrollAmountVisibility()
     {
+        if (_viewModel.IsClosed) return;
+        FeatureSupport support = _viewModel.GetSupport((ScrollMethod)ScrollMethodInput.SelectedIndex, AutoScrollTopInput.IsChecked == true);
+        ToolTip.SetTip(ScrollMethodInput, support.IsSupported ? null : support.Reason);
+        ToolTip.SetShowOnDisabled(ScrollMethodInput, true);
+        ToolTip.SetTip(SaveOptionsButton, support.IsSupported ? null : support.Reason);
+        ToolTip.SetShowOnDisabled(SaveOptionsButton, true);
+        SaveOptionsButton.IsEnabled = support.IsSupported && !_viewModel.IsBusy;
+        FeatureSupport autoTopSupport = _viewModel.AutoScrollTopSupport;
+        ToolTip.SetTip(AutoScrollTopInput, autoTopSupport.IsSupported ? null : autoTopSupport.Reason);
+        ToolTip.SetShowOnDisabled(AutoScrollTopInput, true);
+        // A saved unavailable flag can be turned off without losing it just by opening options.
+        AutoScrollTopInput.IsEnabled = !_viewModel.IsBusy && (autoTopSupport.IsSupported || AutoScrollTopInput.IsChecked == true);
+        if (ScrollMethodInput.ItemsSource is ComboBoxItem[] items)
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                FeatureSupport methodSupport = _viewModel.GetSupport((ScrollMethod)i);
+                items[i].IsEnabled = methodSupport.IsSupported;
+                ToolTip.SetTip(items[i], methodSupport.IsSupported ? null : methodSupport.Reason);
+            }
+        }
+        RefreshCaptureControls();
+
         bool isVisible = (ScrollMethod)ScrollMethodInput.SelectedIndex != ScrollMethod.PageDown;
         ScrollAmountLabel.IsVisible = isVisible;
         ScrollAmountInput.IsVisible = isVisible;

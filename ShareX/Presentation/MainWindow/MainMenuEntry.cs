@@ -54,6 +54,7 @@ internal sealed class MainMenuEntry
     public Func<IReadOnlyList<MainMenuEntry>>? CreateChildren { get; }
     public Func<IReadOnlyList<MainMenuCategory>>? CreateCategories { get; }
     public string? Id { get; }
+    public string? ToolTip { get; }
     public string? BadgeText { get; }
     public bool IsSeparator { get; }
     public bool IsEnabled { get; }
@@ -81,6 +82,7 @@ internal sealed class MainMenuEntry
         Func<string>? createAccentText = null,
         bool boldWhenChecked = false,
         string? id = null,
+        string? toolTip = null,
         string? badgeText = null)
     {
         _header = header;
@@ -97,6 +99,7 @@ internal sealed class MainMenuEntry
         CreateChildren = createChildren;
         CreateCategories = createCategories;
         Id = id;
+        ToolTip = toolTip;
         IsEnabled = isEnabled;
         IsVisible = isVisible;
         IsChecked = isChecked;
@@ -123,6 +126,7 @@ internal sealed class MainMenuEntry
         Func<string>? createAccentText = null,
         bool boldWhenChecked = false,
         string? id = null,
+        string? toolTip = null,
         string? badgeText = null)
     {
         _header = header;
@@ -135,6 +139,7 @@ internal sealed class MainMenuEntry
         CreateChildren = createChildren;
         CreateCategories = createCategories;
         Id = id;
+        ToolTip = toolTip;
         IsEnabled = isEnabled;
         IsVisible = isVisible;
         IsChecked = isChecked;

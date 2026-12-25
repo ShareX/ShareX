@@ -28,7 +28,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
-using System.Runtime.InteropServices;
+using ShareX.Platform;
 
 namespace ShareX.AvaloniaUI.Integration;
 
@@ -102,20 +102,9 @@ public static class DesktopServices
 
     private static Screen? GetCursorScreen(Window window)
     {
-        if (!OperatingSystem.IsWindows() || !GetCursorPos(out NativePoint point)) return null;
+        if (!PlatformServices.IsInitialized || PlatformServices.Current.Windows.GetCursorPosition() is not PlatformPoint point) return null;
         return window.Screens.ScreenFromPoint(new PixelPoint(point.X, point.Y));
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint
-    {
-        public int X;
-        public int Y;
-    }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out NativePoint point);
 
     /// <summary>
     /// Attaches a dynamic tray icon to the application. Disposing the registration
@@ -169,6 +158,13 @@ public static class DesktopServices
             _ = task.ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false,
                 DispatcherPriority.Send), TaskScheduler.Default);
             Dispatcher.UIThread.PushFrame(frame);
+
+            // The frame also ends when the application shuts down. Blocking on the unfinished task here would stop the UI thread
+            // from ever finishing the shutdown (for example a file dialog that is open when the session ends).
+            if (!task.IsCompleted)
+            {
+                throw new OperationCanceledException("The application is closing.");
+            }
         }
         return task.GetAwaiter().GetResult();
     }

@@ -26,6 +26,7 @@
 #nullable enable
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.IO;
 
@@ -38,8 +39,16 @@ internal static class AppPaths
     internal const string LogsFolderName = "Logs";
 
     internal static readonly string DefaultPersonalFolder =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), ApplicationInfo.Name);
-    internal static readonly string PortablePersonalFolder = FileHelpers.GetAbsolutePath(ApplicationInfo.Name);
+        // From the platform: Documents\ShareX on Windows and macOS, $XDG_CONFIG_HOME/ShareX on Linux (or the documents folder
+        // for a Linux user who already has settings there).
+        PlatformServices.Current.Paths.GetDefaultPersonalFolder(ApplicationInfo.Name);
+    internal static readonly string PortablePersonalFolder = GetPortablePersonalFolder(FileHelpers.GetAbsolutePath(ApplicationInfo.Name));
+
+    /// <summary>
+    /// "ShareX" beside the executable, as on Windows. Where the executable itself is named ShareX (Linux and macOS have no .exe),
+    /// that name is taken by a file, so the folder is "ShareX-Personal" instead (B44).
+    /// </summary>
+    internal static string GetPortablePersonalFolder(string preferred) => File.Exists(preferred) ? preferred + "-Personal" : preferred;
     internal static readonly string PortableCheckFilePath = FileHelpers.GetAbsolutePath("Portable");
     internal static readonly string SteamInAppFilePath = FileHelpers.GetAbsolutePath("Steam");
 
@@ -93,7 +102,7 @@ internal static class AppPaths
                 }
             }
 
-            return Path.Combine(PersonalFolder, "Screenshots");
+            return PlatformServices.Current.Paths.GetDefaultScreenshotsFolder(ApplicationInfo.Name, PersonalFolder);
         }
     }
 

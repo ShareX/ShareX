@@ -48,7 +48,8 @@ namespace ShareX.ImageEditor.Presentation.Converters
                 fontFamilyName = DefaultFontFamilyName;
             }
 
-            return FontFamilyHelper.TryCreateFontFamily(fontFamilyName, out var fontFamily)
+            // Map Windows family names to this system's equivalents, then check the result exists.
+            return FontFamilyHelper.TryCreateFontFamily(FontFamilyResolver.Resolve(fontFamilyName), out var fontFamily)
                 ? fontFamily
                 : new FontFamily(DefaultFontFamilyName);
         }

@@ -26,6 +26,8 @@ namespace ShareX.Tools.Localization {
         
         public static string MouseHighlighter_Title => ResourceManager.GetString("MouseHighlighter_Title", resourceCulture);
 
+        public static string MouseHighlighter_Unavailable => ResourceManager.GetString("MouseHighlighter_Unavailable", resourceCulture);
+
         public static string MouseHighlighter_Mode => ResourceManager.GetString("MouseHighlighter_Mode", resourceCulture);
 
         public static string MouseHighlighter_Circle => ResourceManager.GetString("MouseHighlighter_Circle", resourceCulture);
@@ -3282,6 +3284,24 @@ namespace ShareX.Tools.Localization {
                 return ResourceManager.GetString("InspectWindowViewModel_Untitled_window", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to GPU processing is unavailable on this system. Use automatic or CPU processing..
+        /// </summary>
+        public static string BackgroundRemovalService_GPU_unavailable {
+            get {
+                return ResourceManager.GetString("BackgroundRemovalService_GPU_unavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This setting is unavailable for the selected window..
+        /// </summary>
+        public static string InspectWindowViewModel_Selected_window_setting_unavailable {
+            get {
+                return ResourceManager.GetString("InspectWindowViewModel_Selected_window_setting_unavailable", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Window.
@@ -4509,6 +4529,14 @@ namespace ShareX.Tools.Localization {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Region capture is not available on this desktop..
+        /// </summary>
+        public static string PinToScreenStartupViewModel_CaptureUnavailable {
+            get {
+                return ResourceManager.GetString("PinToScreenStartupViewModel_CaptureUnavailable", resourceCulture);
+            }
+        }
         /// <summary>
         ///   Looks up a localized string similar to The clipboard does not contain an image..
         /// </summary>
@@ -6191,6 +6219,42 @@ namespace ShareX.Tools.Localization {
         public static string VideoPlayer_Unmute => ResourceManager.GetString("VideoPlayer_Unmute", resourceCulture);
         public static string VideoPlayer_Seek => ResourceManager.GetString("VideoPlayer_Seek", resourceCulture);
         public static string VideoPlayer_Volume => ResourceManager.GetString("VideoPlayer_Volume", resourceCulture);
+
+        /// <summary>
+        ///   Still-frame preview • no audio playback
+        /// </summary>
+        public static string VideoTrimmer_PreviewHint {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_PreviewHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Approximate cached preview • refining when you pause
+        /// </summary>
+        public static string VideoTrimmer_CachedPreview {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_CachedPreview", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Preview near {0} • no audio playback
+        /// </summary>
+        public static string VideoTrimmer_FrameAt {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_FrameAt", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   No preview frame was available at this position.
+        /// </summary>
+        public static string VideoTrimmer_NoFrame {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_NoFrame", resourceCulture);
+            }
+        }
         public static string VideoConverterWindow_Average_bitrate => ResourceManager.GetString("VideoConverterWindow_Average_bitrate", resourceCulture);
         public static string VideoConverterWindow_File_size => ResourceManager.GetString("VideoConverterWindow_File_size", resourceCulture);
         public static string VideoConverterWindow_Resolution => ResourceManager.GetString("VideoConverterWindow_Resolution", resourceCulture);

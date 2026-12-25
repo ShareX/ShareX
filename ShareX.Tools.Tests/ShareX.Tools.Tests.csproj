@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Platforms>AnyCPU;x64;ARM64</Platforms>
+    <!-- The release build passes SelfContained for the whole solution, which needs a runtime identifier. -->
+    <RuntimeIdentifier Condition="'$(SelfContained)' != 'true'"></RuntimeIdentifier>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The after capture goal rules are plain logic in the application project. -->
+    <Compile Include="..\ShareX\Presentation\AfterCapture\AfterCaptureGoals.cs" Link="AfterCapture\AfterCaptureGoals.cs" />
+    <Compile Include="..\ShareX\Enums.cs" Link="AfterCapture\Enums.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ShareX.Tools\ShareX.Tools.csproj" />
+    <ProjectReference Include="..\ShareX.ScreenCaptureLib\ShareX.ScreenCaptureLib.csproj" />
+    <ProjectReference Include="..\ShareX.Platform.Windows\ShareX.Platform.Windows.csproj" />
+  </ItemGroup>
+</Project>

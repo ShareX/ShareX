@@ -29,6 +29,8 @@ using Avalonia;
 using ShareX.AvaloniaUI.Imaging;
 using ShareX.HelpersLib;
 using ShareX.Icons;
+using ShareX.Platform;
+using SkiaSharp;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -37,8 +39,6 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaBitmap = Avalonia.Media.Imaging.Bitmap;
-using DrawingBitmap = SkiaSharp.SKBitmap;
-using DrawingSize = System.Drawing.Size;
 
 namespace ShareX.HistoryLib;
 
@@ -248,11 +248,14 @@ public sealed class ImageHistoryThumbnailLoader : IDisposable
 
         try
         {
-            using DrawingBitmap? shellThumbnail = NativeMethods.GetFileThumbnail(filePath, new DrawingSize(width, height));
-            if (shellThumbnail != null)
+            // The Windows shell or the freedesktop thumbnail cache; null when the OS has none for this file.
+            IThumbnailService thumbnails = PlatformServices.Current.Thumbnails;
+            byte[]? png = thumbnails.Support.IsSupported ? thumbnails.GetThumbnail(filePath, width, height) : null;
+            if (png != null)
             {
                 if (token.IsCancellationRequested) return null;
-                return BitmapConversionHelpers.CreatePreview(shellThumbnail, new PixelSize(width, height));
+                using SKBitmap? decoded = SKBitmap.Decode(png);
+                return decoded != null ? BitmapConversionHelpers.CreatePreview(decoded, new PixelSize(width, height)) : null;
             }
         }
         catch (OperationCanceledException)

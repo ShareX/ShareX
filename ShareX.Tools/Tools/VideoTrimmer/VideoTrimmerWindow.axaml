@@ -10,7 +10,7 @@
         Background="{DynamicResource ShareX.Brush.Background.Main}"
         Width="900" Height="720" MinWidth="760" MinHeight="620"
         WindowStartupLocation="CenterScreen">
-    <Grid Background="{DynamicResource ShareX.Brush.Background.Main}">
+    <Grid Background="{DynamicResource ShareX.Brush.Background.Main}" ToolTip.Tip="{Binding SupportReason}">
         <Grid Margin="16" RowDefinitions="Auto,*,Auto" RowSpacing="12">
             <Border Classes="tool-panel">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -38,8 +38,11 @@
                             </Style>
                         </Border.Styles>
                         <Grid>
-                            <local:WindowsMediaPlayer x:Name="Player" IsVisible="{Binding HasVideo}"
+                            <local:VideoView x:Name="Player" IsVisible="{Binding ShowsPlayer}"
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <!-- Without the system's video playback, FFmpeg still frames. -->
+                            <Image Source="{Binding Preview}" Stretch="Uniform" IsVisible="{Binding ShowsFramePreview}"
+                                   RenderOptions.BitmapInterpolationMode="HighQuality" ToolTip.Tip="{Binding PreviewText}"/>
                             <StackPanel IsVisible="{Binding !HasVideo}" Spacing="12"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
                                 <controls:IconPresenter Icon="{x:Static icons:AppIcons.Film}"
@@ -52,19 +55,19 @@
                     <Grid Grid.Row="1" Margin="0,4,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Command="{Binding StepBackwardCommand}" IsEnabled="{Binding CanEdit}" Width="40"
+                                <Button Command="{Binding StepBackwardCommand}" IsEnabled="{Binding CanPlay}" Width="40"
                                         ToolTip.Tip="{x:Static loc:Strings.AnimatedGifTrimmer_PreviousFrame}"
                                         AutomationProperties.Name="{x:Static loc:Strings.AnimatedGifTrimmer_PreviousFrame}">
                                     <controls:IconPresenter Icon="{x:Static icons:AppIcons.StepBack}"/>
                                 </Button>
-                                <Button Command="{Binding TogglePlayCommand}" IsEnabled="{Binding CanEdit}" Width="40"
+                                <Button Command="{Binding TogglePlayCommand}" IsEnabled="{Binding CanPlay}" Width="40"
                                         ToolTip.Tip="{Binding PlayActionText}" AutomationProperties.Name="{Binding PlayActionText}">
                                     <Grid>
                                         <controls:IconPresenter Icon="{x:Static icons:AppIcons.Play}" IsVisible="{Binding !IsPlaying}"/>
                                         <controls:IconPresenter Icon="{x:Static icons:AppIcons.Pause}" IsVisible="{Binding IsPlaying}"/>
                                     </Grid>
                                 </Button>
-                                <Button Command="{Binding StepForwardCommand}" IsEnabled="{Binding CanEdit}" Width="40"
+                                <Button Command="{Binding StepForwardCommand}" IsEnabled="{Binding CanPlay}" Width="40"
                                         ToolTip.Tip="{x:Static loc:Strings.AnimatedGifTrimmer_NextFrame}"
                                         AutomationProperties.Name="{x:Static loc:Strings.AnimatedGifTrimmer_NextFrame}">
                                     <controls:IconPresenter Icon="{x:Static icons:AppIcons.StepForward}"/>

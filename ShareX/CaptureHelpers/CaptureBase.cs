@@ -24,9 +24,14 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Localization;
+using ShareX.Platform;
 using System;
 using System.Drawing;
 using System.Threading.Tasks;
+using MessageBox = ShareX.AvaloniaUI.MessageBox;
+using MessageBoxButtons = ShareX.AvaloniaUI.MessageBoxButtons;
+using MessageBoxIcon = ShareX.AvaloniaUI.MessageBoxIcon;
 
 namespace ShareX
 {
@@ -47,12 +52,11 @@ namespace ShareX
             _ = CaptureAsync(taskSettings, autoHideForm);
         }
 
-        protected abstract TaskMetadata Execute(TaskSettings taskSettings);
-
-        protected virtual Task<TaskMetadata> ExecuteAsync(TaskSettings taskSettings)
-        {
-            return Task.FromResult(Execute(taskSettings));
-        }
+        /// <summary>
+        /// Takes the capture. Awaited on the UI thread: a portal screenshot (GNOME, KDE) answers over D-Bus while the dialog or the
+        /// tray keeps running, so blocking the UI thread here deadlocks (R46).
+        /// </summary>
+        protected abstract Task<TaskMetadata> ExecuteAsync(TaskSettings taskSettings);
 
         private async Task CaptureAsync(TaskSettings taskSettings, bool autoHideForm)
         {
@@ -89,9 +93,13 @@ namespace ShareX
                 await NotificationWindow.CloseActiveWindowAsync();
             }
 
-            if (taskSettings.CaptureSettings.CaptureAutoHideDesktopIcons && !CaptureHelpers.IsActiveWindowFullscreen() && DesktopIconManager.AreDesktopIconsVisible())
+            IShellService shell = PlatformServices.Current.Shell;
+
+            // A setting saved on Windows is kept but ignored where the desktop cannot hide its icons.
+            if (taskSettings.CaptureSettings.CaptureAutoHideDesktopIcons && shell.DesktopIconsSupport.IsSupported &&
+                !CaptureHelpers.IsActiveWindowFullscreen() && shell.AreDesktopIconsVisible() == true)
             {
-                DesktopIconManager.SetDesktopIconsVisibility(false);
+                shell.SetDesktopIconsVisible(false);
                 showDesktopIcons = true;
                 wait = true;
             }
@@ -115,15 +123,22 @@ namespace ShareX
                 AllowAnnotation = true;
                 metadata = await ExecuteAsync(taskSettings);
             }
+            catch (OperationCanceledException ex)
+            {
+                // The user cancelled, for example in the desktop's own screenshot dialog.
+                DebugHelper.WriteException(ex);
+            }
             catch (Exception ex)
             {
                 DebugHelper.WriteException(ex);
+                // Say why nothing happened: the desktop refused the screenshot, or its screenshot service did not answer.
+                MessageBox.Show(ex.Message, "ShareX - " + Strings.ScreenCaptureFailed, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
             {
                 if (showDesktopIcons)
                 {
-                    DesktopIconManager.SetDesktopIconsVisibility(true);
+                    shell.SetDesktopIconsVisible(true);
                 }
 
                 if (showMainForm)
@@ -171,13 +186,12 @@ namespace ShareX
         {
             TaskMetadata metadata = new TaskMetadata();
 
-            IntPtr handle = NativeMethods.GetForegroundWindow();
-            WindowInfo windowInfo = new WindowInfo(handle);
+            WindowDetails window = CaptureHelpers.GetActiveWindowDetails();
 
-            if ((ignoreProcess == null || !windowInfo.ProcessName.Equals(ignoreProcess, StringComparison.OrdinalIgnoreCase)) &&
-                (insideRect.IsEmpty || windowInfo.Rectangle.Contains(insideRect)))
+            if (window != null && (ignoreProcess == null || !string.Equals(window.ProcessName, ignoreProcess, StringComparison.OrdinalIgnoreCase)) &&
+                (insideRect.IsEmpty || new Rectangle(window.Bounds.X, window.Bounds.Y, window.Bounds.Width, window.Bounds.Height).Contains(insideRect)))
             {
-                metadata.UpdateInfo(windowInfo);
+                metadata.UpdateInfo(window);
             }
 
             return metadata;

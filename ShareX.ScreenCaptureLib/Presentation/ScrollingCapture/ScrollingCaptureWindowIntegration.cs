@@ -27,6 +27,8 @@
 
 using Avalonia.Threading;
 using ShareX.AvaloniaUI.Integration;
+using ShareX.Platform;
+using SkiaSharp;
 using System;
 using System.Threading.Tasks;
 using Bitmap = SkiaSharp.SKBitmap;
@@ -37,9 +39,13 @@ public static class ScrollingCaptureWindowIntegration
 {
     private static ScrollingCaptureWindow? _window;
 
+    // The task/hotkey must still be able to stop an active capture after support is lost.
+    public static FeatureSupport CurrentToggleSupport => _window?.IsCapturing == true
+        ? FeatureSupport.Supported : ScrollingCaptureWindowViewModel.CurrentStartSupport;
+
     public static Task StartStopAsync(
         ScrollingCaptureOptions options,
-        Action<Bitmap>? uploadRequested = null,
+        Action<SKBitmap>? uploadRequested = null,
         Action? playNotificationSound = null,
         RegionCaptureOptions? regionCaptureOptions = null)
     {

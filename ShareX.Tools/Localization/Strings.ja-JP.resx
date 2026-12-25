@@ -343,11 +343,15 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>この範囲には前のフレームが必要なため、ロスレスで保存できません。トリミングモードを「再エンコード」にして、もう一度保存してください。</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>このシステムではGPU処理を利用できません。自動処理またはCPU処理を使用してください。</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>{0} ms で背景を削除しました。</value>
   </data>
   <data name="BackgroundRemoverViewModel_Image_saved_file_path" xml:space="preserve">
-    <value>画像を保存しました。\nファイル パス: {0}</value>
+    <value>画像を保存しました。
+ファイル パス: {0}</value>
   </data>
   <data name="BackgroundRemoverViewModel_Select_image_dialog" xml:space="preserve">
     <value>画像を選択</value>
@@ -470,7 +474,9 @@
     <value>1 個の形式</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_failed" xml:space="preserve">
-    <value>このクリップボード形式をプレビューできませんでした。\n\n{0}</value>
+    <value>このクリップボード形式をプレビューできませんでした。
+
+{0}</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_unavailable" xml:space="preserve">
     <value>プレビューできません</value>
@@ -482,7 +488,8 @@
     <value>テキスト  |  {0:N0} 文字</value>
   </data>
   <data name="ClipboardViewerViewModel_Unable_read_clipboard" xml:space="preserve">
-    <value>クリップボードを読み取れません\n{0}</value>
+    <value>クリップボードを読み取れません
+{0}</value>
   </data>
   <data name="ClipboardViewerWindow_Clear" xml:space="preserve">
     <value>クリア</value>
@@ -1204,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  幅: {2}  高さ: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>選択したウィンドウではこの設定を使用できません。</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>無題のウィンドウ</value>
   </data>
@@ -1343,10 +1353,12 @@
     <value>{0:N0} 個のタグ</value>
   </data>
   <data name="MetadataViewModel_Unable_read" xml:space="preserve">
-    <value>メタデータを読み取れません\n{0}</value>
+    <value>メタデータを読み取れません
+{0}</value>
   </data>
   <data name="MetadataViewModel_Unable_strip" xml:space="preserve">
-    <value>メタデータを削除できません\n{0}</value>
+    <value>メタデータを削除できません
+{0}</value>
   </data>
   <data name="MetadataViewModel_Window_title" xml:space="preserve">
     <value>ShareX - メタデータ</value>
@@ -1515,6 +1527,9 @@
   </data>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>マウスハイライター</value>
+  </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>このデスクトップではマウスの強調表示を利用できません。</value>
   </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -1806,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>ウィンドウの影</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>このデスクトップ環境では範囲キャプチャを利用できません。</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>クリップボードに画像がありません。</value>

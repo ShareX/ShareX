@@ -343,11 +343,15 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>Această decupare necesită cadre anterioare și nu poate fi salvată fără pierderi. Selectează modul de decupare Recodificare și salvează din nou.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>Procesarea GPU nu este disponibilă pe acest sistem. Folosiți procesarea automată sau CPU.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>Fundalul a fost eliminat în {0} ms.</value>
   </data>
   <data name="BackgroundRemoverViewModel_Image_saved_file_path" xml:space="preserve">
-    <value>Imagine salvată.\nCalea fișierului: {0}</value>
+    <value>Imagine salvată.
+Calea fișierului: {0}</value>
   </data>
   <data name="BackgroundRemoverViewModel_Select_image_dialog" xml:space="preserve">
     <value>Selectează imaginea</value>
@@ -470,7 +474,9 @@
     <value>1 format</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_failed" xml:space="preserve">
-    <value>Acest format de clipboard nu a putut fi previzualizat.\n\n{0}</value>
+    <value>Acest format de clipboard nu a putut fi previzualizat.
+
+{0}</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_unavailable" xml:space="preserve">
     <value>Previzualizarea nu este disponibilă</value>
@@ -482,7 +488,8 @@
     <value>Text  |  {0:N0} caractere</value>
   </data>
   <data name="ClipboardViewerViewModel_Unable_read_clipboard" xml:space="preserve">
-    <value>Nu se poate citi clipboardul\n{0}</value>
+    <value>Nu se poate citi clipboardul
+{0}</value>
   </data>
   <data name="ClipboardViewerWindow_Clear" xml:space="preserve">
     <value>Golește</value>
@@ -1204,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  Lățime: {2}  Înălțime: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>Această setare nu este disponibilă pentru fereastra selectată.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>Fereastră fără titlu</value>
   </data>
@@ -1343,10 +1353,12 @@
     <value>{0:N0} etichete</value>
   </data>
   <data name="MetadataViewModel_Unable_read" xml:space="preserve">
-    <value>Nu se pot citi metadatele\n{0}</value>
+    <value>Nu se pot citi metadatele
+{0}</value>
   </data>
   <data name="MetadataViewModel_Unable_strip" xml:space="preserve">
-    <value>Nu se pot elimina metadatele\n{0}</value>
+    <value>Nu se pot elimina metadatele
+{0}</value>
   </data>
   <data name="MetadataViewModel_Window_title" xml:space="preserve">
     <value>ShareX - Metadate</value>
@@ -1515,6 +1527,9 @@
   </data>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>Evidențiator mouse-ului</value>
+  </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>Evidențierea mouse-ului nu este disponibilă în acest mediu desktop.</value>
   </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -1806,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>Umbra ferestrei</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>Capturarea unei regiuni nu este disponibilă în acest mediu desktop.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>Clipboardul nu conține o imagine.</value>

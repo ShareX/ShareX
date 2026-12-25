@@ -183,6 +183,12 @@
   <data name="ConfirmationDialogView_Yes" xml:space="preserve">
     <value>Так</value>
   </data>
+  <data name="CursorBitmapRenderer_CursorImagesUnavailable" xml:space="preserve">
+    <value>Зображення курсорів недоступні в поточному сеансі стільниці.</value>
+  </data>
+  <data name="CursorBitmapRenderer_CursorUnavailableInTheme" xml:space="preserve">
+    <value>Цей курсор недоступний у поточній темі курсорів.</value>
+  </data>
   <data name="CursorTypeDisplayNameConverter_AppStarting" xml:space="preserve">
     <value>Запуск програми</value>
   </data>
@@ -1465,7 +1471,8 @@
     <value>Емодзі</value>
   </data>
   <data name="ToolbarCustomizationItemViewModel_FavoriteImageEffectsRightClick" xml:space="preserve">
-    <value>{0}\nОбрані ефекти зображення (Права кнопка)</value>
+    <value>{0}
+Обрані ефекти зображення (Права кнопка)</value>
   </data>
   <data name="ToolbarCustomizationItemViewModel_File" xml:space="preserve">
     <value>Файл</value>

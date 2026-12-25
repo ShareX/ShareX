@@ -27,8 +27,8 @@
 
 using Avalonia.Controls;
 using Avalonia.Platform;
-using Microsoft.Win32;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -66,18 +66,28 @@ internal static class DisplayDiagnosticsCollector
 {
     private const int LabelWidth = 30;
 
+    private static IDisplayDiagnosticsService Native =>
+        PlatformServices.IsInitialized ? PlatformServices.Current.DisplayDiagnostics : DisplayDiagnosticsUnsupported.Instance;
+
+    private static Rectangle Drawing(PlatformRectangle rectangle) =>
+        Rectangle.FromLTRB(rectangle.Left, rectangle.Top, rectangle.Right, rectangle.Bottom);
+
+    private static Point Drawing(PlatformPoint point) => new(point.X, point.Y);
+
+    private static Point? Drawing(PlatformPoint? point) => point is PlatformPoint value ? Drawing(value) : null;
+
     private sealed class MonitorData
     {
         public int Number;
-        public DisplayDiagnosticsNative.NativeMonitor Native = null!;
+        public DisplayMonitorInfo Native = null!;
         public Screen? AvaloniaScreen;
         public Point? EffectiveDpi;
         public Point? AngularDpi;
         public Point? RawDpi;
         public int? WindowsScale;
-        public DisplayDiagnosticsNative.DisplayMode? Mode;
-        public DisplayDiagnosticsNative.DisplayDevice? Adapter;
-        public DisplayDiagnosticsNative.DisplayDevice? MonitorDevice;
+        public DisplayModeInfo? Mode;
+        public DisplayDeviceInfo? Adapter;
+        public DisplayDeviceInfo? MonitorDevice;
         public DisplayTargetInfo? Target;
 
         public int ScalePercent => EffectiveDpi is Point dpi ? (int)Math.Round(dpi.X * 100.0 / 96) :
@@ -100,13 +110,13 @@ internal static class DisplayDiagnosticsCollector
         StringBuilder report = new();
         List<string> findings = [];
 
-        if (!OperatingSystem.IsWindows())
+        if (!Native.IsSupported)
         {
             return CollectAvaloniaOnly(owner);
         }
 
         List<MonitorData> monitors = CollectMonitors(owner);
-        Point? cursor = DisplayDiagnosticsNative.GetCursorPosition();
+        Point? cursor = Drawing(Native.GetCursorPosition());
 
         AppendHeader(report);
         int findingsInsertIndex = report.Length;
@@ -148,8 +158,8 @@ internal static class DisplayDiagnosticsCollector
                 DeviceName = x.Native.DeviceName,
                 Name = x.Name,
                 Primary = x.Native.Primary,
-                Bounds = x.Native.Bounds,
-                WorkingArea = x.Native.WorkingArea,
+                Bounds = Drawing(x.Native.Bounds),
+                WorkingArea = Drawing(x.Native.WorkingArea),
                 ScalePercent = x.ScalePercent
             }).ToArray(),
             Findings = findings,
@@ -160,15 +170,15 @@ internal static class DisplayDiagnosticsCollector
 
     private static List<MonitorData> CollectMonitors(Window owner)
     {
-        List<DisplayTargetInfo> targets = DisplayConfigHelper.GetDisplayTargets();
+        IReadOnlyList<DisplayTargetInfo> targets = Native.GetDisplayTargets();
         IReadOnlyList<Screen> screens = owner.Screens.All;
         List<MonitorData> monitors = [];
         int fallbackNumber = 100;
 
-        foreach (DisplayDiagnosticsNative.NativeMonitor native in DisplayDiagnosticsNative.EnumerateMonitors())
+        foreach (DisplayMonitorInfo native in Native.EnumerateMonitors())
         {
-            (DisplayDiagnosticsNative.DisplayDevice? adapter, DisplayDiagnosticsNative.DisplayDevice? monitorDevice) =
-                DisplayDiagnosticsNative.GetDisplayDevices(native.DeviceName);
+            (DisplayDeviceInfo? adapter, DisplayDeviceInfo? monitorDevice) =
+                Native.GetDisplayDevices(native.DeviceName);
 
             monitors.Add(new MonitorData
             {
@@ -176,11 +186,11 @@ internal static class DisplayDiagnosticsCollector
                 Native = native,
                 AvaloniaScreen = screens.FirstOrDefault(x =>
                     string.Equals(DesktopScreen.GetDeviceName(x), native.DeviceName, StringComparison.OrdinalIgnoreCase)),
-                EffectiveDpi = DisplayDiagnosticsNative.GetDpiForMonitor(native.Handle, DisplayDiagnosticsNative.MDT_EFFECTIVE_DPI),
-                AngularDpi = DisplayDiagnosticsNative.GetDpiForMonitor(native.Handle, DisplayDiagnosticsNative.MDT_ANGULAR_DPI),
-                RawDpi = DisplayDiagnosticsNative.GetDpiForMonitor(native.Handle, DisplayDiagnosticsNative.MDT_RAW_DPI),
-                WindowsScale = DisplayDiagnosticsNative.GetScaleFactorForMonitor(native.Handle),
-                Mode = DisplayDiagnosticsNative.GetCurrentDisplayMode(native.DeviceName),
+                EffectiveDpi = Drawing(Native.GetDpiForMonitor(native.Handle, DisplayMetric.EffectiveDpi)),
+                AngularDpi = Drawing(Native.GetDpiForMonitor(native.Handle, DisplayMetric.AngularDpi)),
+                RawDpi = Drawing(Native.GetDpiForMonitor(native.Handle, DisplayMetric.RawDpi)),
+                WindowsScale = Native.GetScaleFactorForMonitor(native.Handle),
+                Mode = Native.GetCurrentDisplayMode(native.DeviceName),
                 Adapter = adapter,
                 MonitorDevice = monitorDevice,
                 Target = targets.FirstOrDefault(x =>
@@ -225,10 +235,26 @@ internal static class DisplayDiagnosticsCollector
     {
         Section(report, "Windows");
 
-        using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-        string productName = key?.GetValue("ProductName") as string ?? Environment.OSVersion.VersionString;
-        string build = key?.GetValue("CurrentBuild") as string ?? Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture);
-        object? ubr = key?.GetValue("UBR");
+        WindowsProductInfo? product = Native.ReadWindowsProduct();
+        string productName = Environment.OSVersion.VersionString;
+        string build = Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture);
+        string? version = null;
+        string? ubr = null;
+        if (product is WindowsProductInfo info)
+        {
+            if (!string.IsNullOrEmpty(info.ProductName))
+            {
+                productName = info.ProductName;
+            }
+
+            if (!string.IsNullOrEmpty(info.Build))
+            {
+                build = info.Build;
+            }
+
+            version = info.DisplayVersion ?? info.ReleaseId;
+            ubr = string.IsNullOrEmpty(info.UpdateBuildRevision) ? null : info.UpdateBuildRevision;
+        }
 
         // Windows 11 still reports "Windows 10" as its product name.
         if (int.TryParse(build, NumberStyles.None, CultureInfo.InvariantCulture, out int buildNumber) && buildNumber >= 22000)
@@ -237,7 +263,7 @@ internal static class DisplayDiagnosticsCollector
         }
 
         Line(report, "Edition", productName);
-        Line(report, "Version", key?.GetValue("DisplayVersion") as string ?? key?.GetValue("ReleaseId") as string ?? "Unknown");
+        Line(report, "Version", version ?? "Unknown");
         Line(report, "Build", ubr != null ? $"{build}.{ubr}" : build);
         Line(report, "OS architecture", RuntimeInformation.OSArchitecture.ToString());
         report.AppendLine();
@@ -247,18 +273,18 @@ internal static class DisplayDiagnosticsCollector
     {
         Section(report, "DPI awareness");
 
-        string awareness = DisplayDiagnosticsNative.GetProcessDpiAwareness();
+        string awareness = Native.GetProcessDpiAwareness();
         Line(report, "Thread DPI awareness", awareness);
         if (!awareness.StartsWith("Per-monitor v2", StringComparison.Ordinal))
         {
             findings.Add($"ShareX is not running per-monitor v2 DPI aware ({awareness}). Capture coordinates can be scaled by Windows.");
         }
 
-        uint? systemDpi = DisplayDiagnosticsNative.GetDpiForSystem();
+        uint? systemDpi = Native.GetDpiForSystem();
         Line(report, "System DPI", systemDpi is uint dpi ? $"{dpi} ({Percent(dpi)})" : "Unknown");
 
-        string? userLayers = GetCompatibilityLayers(Registry.CurrentUser);
-        string? machineLayers = GetCompatibilityLayers(Registry.LocalMachine);
+        string? userLayers = Native.ReadCompatibilityLayers(machineWide: false);
+        string? machineLayers = Native.ReadCompatibilityLayers(machineWide: true);
         Line(report, "Compatibility (user)", string.IsNullOrWhiteSpace(userLayers) ? "None" : userLayers);
         Line(report, "Compatibility (all users)", string.IsNullOrWhiteSpace(machineLayers) ? "None" : machineLayers);
 
@@ -272,35 +298,16 @@ internal static class DisplayDiagnosticsCollector
         report.AppendLine();
     }
 
-    private static string? GetCompatibilityLayers(RegistryKey root)
-    {
-        string? processPath = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(processPath))
-        {
-            return null;
-        }
-
-        try
-        {
-            using RegistryKey? key = root.OpenSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers");
-            return key?.GetValue(processPath) as string;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
     private static void AppendVirtualScreen(StringBuilder report, List<string> findings, Window owner, List<MonitorData> monitors)
     {
         Section(report, "Virtual screen");
 
         Rectangle gdi = new(
-            DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_XVIRTUALSCREEN),
-            DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_YVIRTUALSCREEN),
-            DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_CXVIRTUALSCREEN),
-            DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_CYVIRTUALSCREEN));
-        Rectangle nativeUnion = Combine(monitors.Select(x => x.Native.Bounds));
+            Native.GetSystemMetric(DisplayMetric.VirtualScreenX),
+            Native.GetSystemMetric(DisplayMetric.VirtualScreenY),
+            Native.GetSystemMetric(DisplayMetric.VirtualScreenWidth),
+            Native.GetSystemMetric(DisplayMetric.VirtualScreenHeight));
+        Rectangle nativeUnion = Combine(monitors.Select(x => Drawing(x.Native.Bounds)));
         IReadOnlyList<Screen> screens = owner.Screens.All;
         Rectangle avaloniaUnion = Combine(screens.Select(x => new Rectangle(x.Bounds.X, x.Bounds.Y, x.Bounds.Width, x.Bounds.Height)));
         Rectangle shareXBounds = CaptureHelpers.GetScreenBounds();
@@ -309,9 +316,9 @@ internal static class DisplayDiagnosticsCollector
         Line(report, "Monitor bounds combined", Format(nativeUnion));
         Line(report, "Avalonia screens combined", Format(avaloniaUnion));
         Line(report, "ShareX capture bounds", Format(shareXBounds));
-        Line(report, "Monitor count", $"GDI {DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_CMONITORS)}, " +
+        Line(report, "Monitor count", $"GDI {Native.GetSystemMetric(DisplayMetric.MonitorCount)}, " +
             $"enumerated {monitors.Count}, Avalonia {screens.Count}");
-        Line(report, "Same display format", YesNo(DisplayDiagnosticsNative.GetSystemMetric(DisplayDiagnosticsNative.SM_SAMEDISPLAYFORMAT) != 0));
+        Line(report, "Same display format", YesNo(Native.GetSystemMetric(DisplayMetric.SameDisplayFormat) != 0));
 
         if (gdi != nativeUnion || avaloniaUnion != nativeUnion || shareXBounds != nativeUnion)
         {
@@ -336,7 +343,7 @@ internal static class DisplayDiagnosticsCollector
     {
         foreach (MonitorData monitor in monitors)
         {
-            DisplayDiagnosticsNative.NativeMonitor native = monitor.Native;
+            DisplayMonitorInfo native = monitor.Native;
             Section(report, $"Monitor {monitor.Number}{(native.Primary ? " (primary)" : "")}");
 
             Line(report, "Name", monitor.Name);
@@ -349,7 +356,7 @@ internal static class DisplayDiagnosticsCollector
             Line(report, "Bounds", Format(native.Bounds));
             Line(report, "Working area", $"{Format(native.WorkingArea)}  insets {FormatInsets(native.Bounds, native.WorkingArea)}");
 
-            if (monitor.Mode is DisplayDiagnosticsNative.DisplayMode mode)
+            if (monitor.Mode is DisplayModeInfo mode)
             {
                 Line(report, "Display mode", $"{mode.Width} x {mode.Height} at {mode.Position.X}, {mode.Position.Y}, " +
                     $"{mode.Frequency} Hz, {mode.BitsPerPixel}-bit, {GetOrientationName(mode.Orientation)}");
@@ -439,12 +446,12 @@ internal static class DisplayDiagnosticsCollector
 
         foreach (MonitorData monitor in monitors)
         {
-            Rectangle a = monitor.Native.Bounds;
+            Rectangle a = Drawing(monitor.Native.Bounds);
             bool touchesAny = false;
 
             foreach (MonitorData other in monitors.Where(x => x.Number > monitor.Number))
             {
-                Rectangle b = other.Native.Bounds;
+                Rectangle b = Drawing(other.Native.Bounds);
                 string? relation = null;
                 int startOffset = 0, endOffset = 0;
 
@@ -495,7 +502,7 @@ internal static class DisplayDiagnosticsCollector
                 }
             }
 
-            if (!touchesAny && monitors.Where(x => x != monitor).All(x => !Touches(a, x.Native.Bounds)))
+            if (!touchesAny && monitors.Where(x => x != monitor).All(x => !Touches(a, Drawing(x.Native.Bounds))))
             {
                 report.AppendLine($"  Monitor {monitor.Number} does not touch any other monitor.");
                 findings.Add($"Monitor {monitor.Number} does not touch any other monitor, leaving a gap in the desktop.");
@@ -517,8 +524,9 @@ internal static class DisplayDiagnosticsCollector
 
         List<Rectangle> taskbars = [];
 
-        if (DisplayDiagnosticsNative.GetTaskbar() is var (edge, bounds, autoHide))
+        if (Native.GetTaskbar() is var (edge, platformBounds, autoHide))
         {
+            Rectangle bounds = Drawing(platformBounds);
             taskbars.Add(bounds);
             Line(report, "Main taskbar", $"{GetEdgeName(edge)}, {Format(bounds)}{(autoHide ? ", auto-hide" : "")}" +
                 $", on monitor {FindMonitorNumber(monitors, bounds)}");
@@ -532,8 +540,9 @@ internal static class DisplayDiagnosticsCollector
             Line(report, "Main taskbar", "Not found");
         }
 
-        foreach (Rectangle secondary in DisplayDiagnosticsNative.GetSecondaryTaskbars())
+        foreach (PlatformRectangle secondaryBounds in Native.GetSecondaryTaskbars())
         {
+            Rectangle secondary = Drawing(secondaryBounds);
             taskbars.Add(secondary);
             Line(report, "Secondary taskbar", $"{Format(secondary)}, on monitor {FindMonitorNumber(monitors, secondary)}");
         }
@@ -541,8 +550,8 @@ internal static class DisplayDiagnosticsCollector
         // Work-area insets that no taskbar explains belong to app bars such as yasb or docked toolbars.
         foreach (MonitorData monitor in monitors)
         {
-            Rectangle area = monitor.Native.Bounds;
-            Rectangle work = monitor.Native.WorkingArea;
+            Rectangle area = Drawing(monitor.Native.Bounds);
+            Rectangle work = Drawing(monitor.Native.WorkingArea);
             (string Edge, int Size)[] insets =
             [
                 ("left", work.Left - area.Left),
@@ -578,7 +587,7 @@ internal static class DisplayDiagnosticsCollector
         Section(report, "Graphics adapters");
 
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        foreach (DisplayDiagnosticsNative.DisplayDevice adapter in DisplayDiagnosticsNative.GetAttachedAdapters())
+        foreach (DisplayDeviceInfo adapter in Native.GetAttachedAdapters())
         {
             string key = adapter.DeviceString + "|" + adapter.DeviceKey;
             if (!seen.Add(key))
@@ -593,39 +602,19 @@ internal static class DisplayDiagnosticsCollector
         report.AppendLine();
     }
 
-    private static string GetDriverVersion(string deviceKey)
-    {
-        const string prefix = @"\Registry\Machine\";
-
-        if (!deviceKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(deviceKey[prefix.Length..]);
-            string version = key?.GetValue("DriverVersion") as string ?? string.Empty;
-            string date = key?.GetValue("DriverDate") as string ?? string.Empty;
-            return string.IsNullOrEmpty(date) ? version : $"{version} ({date})";
-        }
-        catch (Exception)
-        {
-            return string.Empty;
-        }
-    }
+    private static string GetDriverVersion(string deviceKey) => Native.ReadDriverVersion(deviceKey);
 
     private static void AppendCursor(StringBuilder report, List<string> findings, List<MonitorData> monitors, Point? cursor)
     {
         Section(report, "Cursor");
 
-        Point? physical = DisplayDiagnosticsNative.GetPhysicalCursorPosition();
+        Point? physical = Drawing(Native.GetPhysicalCursorPosition());
         Line(report, "Position", cursor is Point position ? $"{position.X}, {position.Y}" : "Unknown");
         Line(report, "Physical position", physical is Point physicalPosition ? $"{physicalPosition.X}, {physicalPosition.Y}" : "Unknown");
 
         if (cursor is Point point)
         {
-            IntPtr handle = DisplayDiagnosticsNative.MonitorFromPoint(point);
+            IntPtr handle = Native.MonitorFromPoint(new PlatformPoint(point.X, point.Y));
             MonitorData? monitor = monitors.FirstOrDefault(x => x.Native.Handle == handle);
             Line(report, "On monitor", monitor != null ? monitor.Number.ToString(CultureInfo.InvariantCulture) : "None");
 
@@ -643,9 +632,11 @@ internal static class DisplayDiagnosticsCollector
         Section(report, "This window");
 
         IntPtr handle = owner.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        Rectangle? bounds = handle != IntPtr.Zero ? DisplayDiagnosticsNative.GetWindowBounds(handle) : null;
+        Rectangle? bounds = handle != IntPtr.Zero && Native.GetWindowBounds(handle) is PlatformRectangle windowRect
+            ? Drawing(windowRect)
+            : null;
         Line(report, "Window bounds", bounds is Rectangle rect ? Format(rect) : "Unknown");
-        Line(report, "Window DPI", DisplayDiagnosticsNative.GetDpiForWindow(handle) is uint dpi ? $"{dpi} ({Percent(dpi)})" : "Unknown");
+        Line(report, "Window DPI", Native.GetDpiForWindow(handle) is uint dpi ? $"{dpi} ({Percent(dpi)})" : "Unknown");
         Line(report, "Avalonia render scaling", owner.RenderScaling.ToString("0.###", CultureInfo.InvariantCulture));
         if (bounds is Rectangle windowBounds)
         {
@@ -825,7 +816,7 @@ internal static class DisplayDiagnosticsCollector
     private static string FindMonitorNumber(List<MonitorData> monitors, Rectangle bounds)
     {
         MonitorData? best = monitors
-            .Select(x => (Monitor: x, Area: Area(Rectangle.Intersect(x.Native.Bounds, bounds))))
+            .Select(x => (Monitor: x, Area: Area(Rectangle.Intersect(Drawing(x.Native.Bounds), bounds))))
             .Where(x => x.Area > 0)
             .OrderByDescending(x => x.Area)
             .Select(x => x.Monitor)
@@ -856,11 +847,16 @@ internal static class DisplayDiagnosticsCollector
         report.Append("  ").Append((label + ":").PadRight(LabelWidth)).AppendLine(value);
     }
 
+    private static string Format(PlatformRectangle rectangle) => Format(Drawing(rectangle));
+
     private static string Format(Rectangle rectangle) =>
         $"X={rectangle.X} Y={rectangle.Y} W={rectangle.Width} H={rectangle.Height}";
 
     private static string Format(Avalonia.PixelRect rectangle) =>
         $"X={rectangle.X} Y={rectangle.Y} W={rectangle.Width} H={rectangle.Height}";
+
+    private static string FormatInsets(PlatformRectangle bounds, PlatformRectangle workingArea) =>
+        FormatInsets(Drawing(bounds), Drawing(workingArea));
 
     private static string FormatInsets(Rectangle bounds, Rectangle workingArea) =>
         $"L={workingArea.Left - bounds.Left} T={workingArea.Top - bounds.Top} " +

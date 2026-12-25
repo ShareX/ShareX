@@ -32,6 +32,7 @@ using ShareX.HelpersLib;
 using ShareX.Localization;
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace ShareX;
@@ -45,7 +46,8 @@ internal static class ApplicationLifecycle
     private static bool _restartRequested;
     private static bool _restartAsAdmin;
 
-    internal static bool IsClosing => Volatile.Read(ref _exitStarted) != 0 || Volatile.Read(ref _closeSequenceStarted) != 0;
+    internal static bool IsClosing => Volatile.Read(ref _exitStarted) != 0 || Volatile.Read(ref _closeSequenceStarted) != 0 ||
+        SingleInstanceCommandRouter.IsClosing;
 
     internal static void AttachHost(MainForm hotkeyHost)
     {
@@ -55,6 +57,7 @@ internal static class ApplicationLifecycle
 
     internal static void OnAvaloniaStopped()
     {
+        SingleInstanceCommandRouter.Close();
         MainForm? hotkeyHost = _hotkeyHost;
         if (Volatile.Read(ref _hostClosed) == 0 && hotkeyHost is { IsDisposed: false })
         {
@@ -70,10 +73,35 @@ internal static class ApplicationLifecycle
         }
 
         Interlocked.Exchange(ref _exitStarted, 1);
+        SingleInstanceCommandRouter.Close();
         ShareX.Tools.MouseHighlighterManager.Shutdown();
         MainWindowIntegration.Close();
         TaskManager.StopAllTasks();
         AvaloniaBootstrapper.Shutdown();
+    }
+
+    private static PosixSignalRegistration[]? _signalRegistrations;
+
+    /// <summary>
+    /// Logging out or shutting down on Linux and macOS sends SIGTERM (SIGHUP when the session ends, SIGINT from a terminal). Close
+    /// as the Exit menu item does, so settings and history are saved, instead of the runtime ending the process. Windows sends
+    /// session end messages to the hotkey host instead, and these registrations have no effect there.
+    /// </summary>
+    internal static void HandleTerminationSignals()
+    {
+        static void OnSignal(PosixSignalContext context)
+        {
+            context.Cancel = true;
+            DebugHelper.WriteLine($"Received {context.Signal}, closing.");
+            Exit();
+        }
+
+        _signalRegistrations ??=
+        [
+            PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal),
+            PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal),
+            PosixSignalRegistration.Create(PosixSignal.SIGHUP, OnSignal)
+        ];
     }
 
     internal static void CloseSequence()
@@ -83,6 +111,7 @@ internal static class ApplicationLifecycle
             return;
         }
 
+        SingleInstanceCommandRouter.Close();
         DebugHelper.WriteLine("ShareX closing.");
         ApplicationState.WatchFolderManager?.Dispose();
         ApplicationState.WatchFolderManager = null;
@@ -133,6 +162,7 @@ internal static class ApplicationLifecycle
                 return;
             }
 
+            SingleInstanceCommandRouter.Close();
             if (_hotkeyHost is { IsDisposed: false } hotkeyHost)
             {
                 hotkeyHost.ExitApplication();

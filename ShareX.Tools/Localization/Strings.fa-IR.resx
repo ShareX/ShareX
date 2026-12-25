@@ -343,11 +343,15 @@
   <data name="AnimatedGifTrimmer_UseReencode" xml:space="preserve">
     <value>این برش به فریم‌های قبلی نیاز دارد و نمی‌توان آن را بدون افت کیفیت ذخیره کرد. حالت برش «کدگذاری مجدد» را انتخاب کنید و دوباره ذخیره کنید.</value>
   </data>
+  <data name="BackgroundRemovalService_GPU_unavailable" xml:space="preserve">
+    <value>پردازش با GPU در این سیستم در دسترس نیست. از پردازش خودکار یا پردازش با CPU استفاده کنید.</value>
+  </data>
   <data name="BackgroundRemoverViewModel_Background_removed_ms" xml:space="preserve">
     <value>پس‌زمینه در {0} میلی‌ثانیه حذف شد.</value>
   </data>
   <data name="BackgroundRemoverViewModel_Image_saved_file_path" xml:space="preserve">
-    <value>تصویر ذخیره شد.\nمسیر فایل: {0}</value>
+    <value>تصویر ذخیره شد.
+مسیر فایل: {0}</value>
   </data>
   <data name="BackgroundRemoverViewModel_Select_image_dialog" xml:space="preserve">
     <value>انتخاب تصویر</value>
@@ -470,7 +474,9 @@
     <value>۱ قالب</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_failed" xml:space="preserve">
-    <value>پیش‌نمایش این قالب حافظه موقت ممکن نیست.\n\n{0}</value>
+    <value>پیش‌نمایش این قالب حافظه موقت ممکن نیست.
+
+{0}</value>
   </data>
   <data name="ClipboardViewerViewModel_Preview_unavailable" xml:space="preserve">
     <value>پیش‌نمایش در دسترس نیست</value>
@@ -482,7 +488,8 @@
     <value>متن  |  {0:N0} نویسه</value>
   </data>
   <data name="ClipboardViewerViewModel_Unable_read_clipboard" xml:space="preserve">
-    <value>خواندن حافظه موقت ممکن نیست\n{0}</value>
+    <value>خواندن حافظه موقت ممکن نیست
+{0}</value>
   </data>
   <data name="ClipboardViewerWindow_Clear" xml:space="preserve">
     <value>پاک کردن</value>
@@ -1204,6 +1211,9 @@
   <data name="InspectWindowViewModel_Rectangle_format" xml:space="preserve">
     <value>X: {0}  Y: {1}  |  عرض: {2}  ارتفاع: {3}</value>
   </data>
+  <data name="InspectWindowViewModel_Selected_window_setting_unavailable" xml:space="preserve">
+    <value>این تنظیم برای پنجرهٔ انتخاب‌شده در دسترس نیست.</value>
+  </data>
   <data name="InspectWindowViewModel_Untitled_window" xml:space="preserve">
     <value>پنجره بدون عنوان</value>
   </data>
@@ -1343,10 +1353,12 @@
     <value>{0:N0} برچسب</value>
   </data>
   <data name="MetadataViewModel_Unable_read" xml:space="preserve">
-    <value>خواندن فراداده ممکن نیست\n{0}</value>
+    <value>خواندن فراداده ممکن نیست
+{0}</value>
   </data>
   <data name="MetadataViewModel_Unable_strip" xml:space="preserve">
-    <value>حذف فراداده ممکن نیست\n{0}</value>
+    <value>حذف فراداده ممکن نیست
+{0}</value>
   </data>
   <data name="MetadataViewModel_Window_title" xml:space="preserve">
     <value>ShareX - فراداده</value>
@@ -1515,6 +1527,9 @@
   </data>
   <data name="MouseHighlighter_Title" xml:space="preserve">
     <value>هایلایتر موس</value>
+  </data>
+  <data name="MouseHighlighter_Unavailable" xml:space="preserve">
+    <value>برجسته‌سازی نشانگر ماوس در این محیط دسکتاپ در دسترس نیست.</value>
   </data>
   <data name="NetworkMonitorProbe_Endpoint_failed" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -1806,6 +1821,9 @@
   </data>
   <data name="PinToScreenOptionsWindow_Window_shadow" xml:space="preserve">
     <value>سایه پنجره</value>
+  </data>
+  <data name="PinToScreenStartupViewModel_CaptureUnavailable" xml:space="preserve">
+    <value>گرفتن تصویر از ناحیه در این محیط دسکتاپ در دسترس نیست.</value>
   </data>
   <data name="PinToScreenStartupViewModel_Clipboard_no_image" xml:space="preserve">
     <value>حافظه موقت تصویری ندارد.</value>
