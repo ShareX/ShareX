@@ -62,7 +62,7 @@ public sealed class LinuxDesktopWallpaperService : IDesktopWallpaperService
         "/usr/local/bin"
     ];
 
-    private const string WallpaperConversionCacheDirectoryName = "sharex-imageeditor-wallpaper-cache";
+    private const string WallpaperConversionCacheSubdirectory = "wallpapers";
     private const int WallpaperConverterTimeoutMilliseconds = 15000;
     private const int GdkPixbufWallpaperSize = 4096;
     private static readonly object[] WallpaperConversionLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
@@ -660,12 +660,45 @@ public sealed class LinuxDesktopWallpaperService : IDesktopWallpaperService
                Path.GetExtension(path).Equals(".jxl", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string GetWallpaperConversionCacheDirectory(string? xdgCacheHome = null, string? userProfile = null)
+    {
+        string? configuredCacheHome = xdgCacheHome ?? Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+        string cacheHome = configuredCacheHome is { Length: > 0 }
+            ? configuredCacheHome
+            : Path.Combine(userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache");
+
+        return Path.Combine(cacheHome, "ShareX", WallpaperConversionCacheSubdirectory);
+    }
+
+    internal static void EnsurePrivateCacheDirectory(string cacheDirectory)
+    {
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD())
+        {
+            const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            Directory.CreateDirectory(cacheDirectory, ownerOnly);
+            try
+            {
+                if (File.GetUnixFileMode(cacheDirectory) != ownerOnly)
+                {
+                    File.SetUnixFileMode(cacheDirectory, ownerOnly);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(cacheDirectory);
+        }
+    }
+
     private string GetWallpaperConversionCachePath(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
 
-        string cacheDirectory = Path.Combine(Path.GetTempPath(), WallpaperConversionCacheDirectoryName);
-        Directory.CreateDirectory(cacheDirectory);
+        string cacheDirectory = GetWallpaperConversionCacheDirectory();
+        EnsurePrivateCacheDirectory(cacheDirectory);
 
         FileInfo sourceInfo = new(sourcePath);
         string cacheKey = string.Concat(sourcePath, "|", sourceInfo.Length, "|", sourceInfo.LastWriteTimeUtc.Ticks);

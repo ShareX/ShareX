@@ -599,6 +599,29 @@ public class LinuxParsingTests
     }
 
     [UnixFact]
+    public void WallpaperCacheDirectory_UsesUserCacheWithOwnerOnlyPermissions()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "sharex-wallpaper-cache-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string expected = Path.Combine(tempRoot, "ShareX", "wallpapers");
+            Assert.Equal(expected, LinuxDesktopWallpaperService.GetWallpaperConversionCacheDirectory(tempRoot, "/home/ignored"));
+            Assert.Equal(Path.Combine("/home/test", ".cache", "ShareX", "wallpapers"),
+                LinuxDesktopWallpaperService.GetWallpaperConversionCacheDirectory("", "/home/test"));
+
+            LinuxDesktopWallpaperService.EnsurePrivateCacheDirectory(expected);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(expected));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, true);
+            }
+        }
+    }
+
+    [UnixFact]
     public void ParseUriList_ReadsFilesAndSkipsComments()
     {
         IReadOnlyList<string> paths = LinuxClipboardService.ParseUriList("copy\n# comment\nfile:///home/user/My%20Pictures/a.png\r\nhttps://example.com/b.png\nfile:///tmp/c.txt\n");
