@@ -560,6 +560,45 @@ public class LinuxParsingTests
     private static readonly PlatformInfo X11Session = new PlatformInfo(OperatingSystemKind.Linux, DisplayServer.X11, DesktopEnvironment.Xfce, "XFCE", false);
 
     [UnixFact]
+    public void TryOpenDetached_TreatsStillRunningProcessAsSuccessWithoutKillingIt()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "sharex-shell-open-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            string pidFile = Path.Combine(tempDir, "pid");
+            string hangScript = Path.Combine(tempDir, "hang.sh");
+            File.WriteAllText(hangScript, $"#!/bin/sh\necho $$ > \"{pidFile}\"\nexec sleep 10\n");
+            File.SetUnixFileMode(hangScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            string failScript = Path.Combine(tempDir, "fail.sh");
+            File.WriteAllText(failScript, "#!/bin/sh\nexit 1\n");
+            File.SetUnixFileMode(failScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            string okScript = Path.Combine(tempDir, "ok.sh");
+            File.WriteAllText(okScript, "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(okScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            Assert.True(LinuxShellService.TryOpenDetached(okScript, [], TimeSpan.FromMilliseconds(500)));
+            Assert.False(LinuxShellService.TryOpenDetached(failScript, [], TimeSpan.FromMilliseconds(500)));
+            Assert.False(LinuxShellService.TryOpenDetached(Path.Combine(tempDir, "missing"), [], TimeSpan.FromMilliseconds(500)));
+
+            Assert.True(LinuxShellService.TryOpenDetached(hangScript, [], TimeSpan.FromMilliseconds(200)));
+            int pid = int.Parse(File.ReadAllText(pidFile).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+            using System.Diagnostics.Process child = System.Diagnostics.Process.GetProcessById(pid);
+            Assert.False(child.HasExited);
+            child.Kill(true);
+            child.WaitForExit(2000);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [UnixFact]
     public void ParseUriList_ReadsFilesAndSkipsComments()
     {
         IReadOnlyList<string> paths = LinuxClipboardService.ParseUriList("copy\n# comment\nfile:///home/user/My%20Pictures/a.png\r\nhttps://example.com/b.png\nfile:///tmp/c.txt\n");
