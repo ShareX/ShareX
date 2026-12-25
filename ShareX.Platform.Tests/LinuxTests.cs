@@ -1530,17 +1530,47 @@ public class PortalRecordingTests
         Assert.Equal("alsa_input.pci.mic", parsed[1].Value);
 
         PlatformInfo kde = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Kde, "KDE", false);
-        LinuxScreenRecordingService service = new(kde, new RecordingRunner("ffmpeg"), () => []);
+        ProbeRunner modernFfmpeg = new("ffmpeg", "-isync <sync ref>   Indicate the input index for sync reference\n");
+        LinuxScreenRecordingService service = new(kde, modernFfmpeg, () => []);
 
         FFmpegAudioInput? synced = service.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
         Assert.NotNull(synced);
         Assert.Equal("-f pulse -isync 0 -i \"@DEFAULT_MONITOR@\"", synced!.InputArguments);
         Assert.Equal(["aresample=async=1:first_pts=0"], synced.AudioFilters);
 
+        // Second call reuses the cached probe result.
+        _ = service.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
+        Assert.Equal(1, modernFfmpeg.CallCount);
+
+        ProbeRunner olderFfmpeg = new("ffmpeg", "-accurate_seek   enable/disable accurate seeking\n");
+        LinuxScreenRecordingService olderService = new(kde, olderFfmpeg, () => []);
+
+        FFmpegAudioInput? olderSynced = olderService.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
+        Assert.NotNull(olderSynced);
+        Assert.Equal("-f pulse -i \"@DEFAULT_MONITOR@\"", olderSynced!.InputArguments);
+        Assert.Equal(["aresample=async=1:first_pts=0"], olderSynced.AudioFilters);
+
         FFmpegAudioInput? unsynced = service.CreateAudioInput("@DEFAULT_SOURCE@", syncToWallclockVideo: false);
         Assert.NotNull(unsynced);
         Assert.Equal("-f pulse -i \"@DEFAULT_SOURCE@\"", unsynced!.InputArguments);
         Assert.Empty(unsynced.AudioFilters);
+    }
+
+    private sealed class ProbeRunner(string commandName, string output) : Diagnostics.ICommandRunner
+    {
+        public int CallCount { get; private set; }
+
+        public bool Exists(string command) => command == commandName;
+
+        public System.Threading.Tasks.Task<Diagnostics.CommandResult> RunAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return System.Threading.Tasks.Task.FromResult(new Diagnostics.CommandResult(0, System.Text.Encoding.UTF8.GetBytes(output), ""));
+        }
+
+        public System.Threading.Tasks.Task<int> RunForkingAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FlushCountingStream : MemoryStream

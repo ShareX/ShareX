@@ -27,6 +27,7 @@ using ShareX.Platform.Diagnostics;
 using ShareX.Platform.Linux.Desktop;
 using ShareX.Platform.Linux.Native;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -45,6 +46,7 @@ public sealed class LinuxScreenRecordingService : IScreenRecordingService
     private readonly ICommandRunner runner;
     private readonly LinuxDistribution distribution;
     private readonly IScreenRecordingBackend backend;
+    private readonly ConcurrentDictionary<string, bool> isyncSupportCache = new(StringComparer.Ordinal);
 
     public LinuxScreenRecordingService(PlatformInfo info, ICommandRunner runner, Func<IReadOnlyList<ScreenInfo>> getScreens)
     {
@@ -146,6 +148,29 @@ public sealed class LinuxScreenRecordingService : IScreenRecordingService
         return sources;
     }
 
+    internal bool SupportsInputIsync(string ffmpegPath = "ffmpeg")
+    {
+        if (!runner.Exists(ffmpegPath))
+        {
+            return false;
+        }
+
+        string cacheKey = CommandRunner.FindOnPath(ffmpegPath) ?? ffmpegPath;
+        return isyncSupportCache.GetOrAdd(cacheKey, _ =>
+        {
+            try
+            {
+                CommandResult result = runner.RunAsync(ffmpegPath, ["-hide_banner", "-h", "long"], timeout: TimeSpan.FromSeconds(5))
+                    .GetAwaiter().GetResult();
+                return result.Success && result.StandardOutputText.Contains("-isync", StringComparison.Ordinal);
+            }
+            catch (Exception e) when (e is TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                return false;
+            }
+        });
+    }
+
     public FFmpegVideoInput CreateVideoInput(ScreenRecordingRequest request) => backend.CreateVideoInput(request);
 
     public FFmpegAudioInput? CreateAudioInput(string audioSource, bool syncToWallclockVideo = false)
@@ -159,8 +184,9 @@ public sealed class LinuxScreenRecordingService : IScreenRecordingService
 
         if (syncToWallclockVideo)
         {
+            string isyncOption = SupportsInputIsync() ? "-isync 0 " : "";
             return new FFmpegAudioInput(
-                $"-f pulse -isync 0 -i \"{escaped}\"",
+                $"-f pulse {isyncOption}-i \"{escaped}\"",
                 ["aresample=async=1:first_pts=0"]);
         }
 
