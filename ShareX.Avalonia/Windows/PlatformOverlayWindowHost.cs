@@ -95,12 +95,9 @@ public sealed class PlatformOverlayWindowHost : IDisposable
     private TimeSpan _lastRenderStart = TimeSpan.FromHours(-1);
     private TimeSpan _lastRenderCost = TimeSpan.Zero;
 
-    // The newest pointer move that has not reached the UI thread yet. A mouse reports hundreds of moves a second and
-    // only the last one matters, so moves overwrite each other here instead of each getting a queue entry.
-    private readonly object _pendingMoveLock = new();
-    private OverlayPointerEvent? _pendingMove;
-    private bool _moveDrainQueued;
-    private int _moveGeneration;
+    // Queues pointer moves between UI-thread drains so freehand drawing keeps intermediate coordinates while
+    // still posting only one drain callback per batch.
+    private readonly PendingMoveQueue _pendingMoves = new();
     private DateTime _keepAliveUntilUtc;
 
     private IInputElement? _pointerOverElement;
@@ -443,100 +440,130 @@ public sealed class PlatformOverlayWindowHost : IDisposable
     {
         if (ev.Kind != OverlayPointerEventKind.Move)
         {
-            // A button or leave event goes after any move that came before it, so the selection ends where the user let go.
-            OverlayPointerEvent? earlier = TakePendingMove();
+            // A button or leave event goes after any moves that came before it, so the selection ends where the user let go.
+            OverlayPointerEvent[]? earlier = _pendingMoves.TakeAll();
             PostToUi(() =>
             {
-                if (earlier.HasValue)
-                {
-                    HandlePointerEvent(earlier.Value);
-                }
-
+                DispatchMoves(earlier);
                 HandlePointerEvent(ev);
             });
             return;
         }
 
-        int generation = 0;
-        bool post;
-        lock (_pendingMoveLock)
+        if (_pendingMoves.Enqueue(ev, out int generation))
         {
-            _pendingMove = ev;
-            post = !_moveDrainQueued;
-            if (post)
-            {
-                _moveDrainQueued = true;
-                generation = _moveGeneration;
-            }
-        }
-
-        if (post)
-        {
-            PostToUi(() => DrainPendingMove(generation));
+            PostToUi(() => DrainPendingMoves(generation));
         }
     }
 
-    // Takes the move that is waiting and starts a new generation, so a drain queued before this call does not pick up a move
-    // that arrives after it and handle it ahead of the event the caller is about to post.
-    private OverlayPointerEvent? TakePendingMove()
+    private void DrainPendingMoves(int generation)
     {
-        lock (_pendingMoveLock)
-        {
-            OverlayPointerEvent? move = _pendingMove;
-            _pendingMove = null;
-            _moveDrainQueued = false;
-            _moveGeneration++;
-            return move;
-        }
+        DispatchMoves(_pendingMoves.Drain(generation));
     }
 
-    private void DrainPendingMove(int generation)
+    private void DispatchMoves(OverlayPointerEvent[]? moves)
     {
-        OverlayPointerEvent? move;
-        lock (_pendingMoveLock)
+        if (moves == null)
         {
-            if (generation != _moveGeneration)
-            {
-                return;
-            }
-
-            move = _pendingMove;
-            _pendingMove = null;
-            _moveDrainQueued = false;
+            return;
         }
 
-        if (move.HasValue)
+        foreach (OverlayPointerEvent move in moves)
         {
-            HandlePointerEvent(move.Value);
+            HandlePointerEvent(move);
         }
     }
 
     private void OnHostWheelEvent(OverlayWheelEvent ev)
     {
-        OverlayPointerEvent? earlier = TakePendingMove();
+        OverlayPointerEvent[]? earlier = _pendingMoves.TakeAll();
         PostToUi(() =>
         {
-            if (earlier.HasValue)
-            {
-                HandlePointerEvent(earlier.Value);
-            }
-
+            DispatchMoves(earlier);
             HandleWheelEvent(ev);
         });
     }
 
     private void OnHostKeyEvent(OverlayKeyEvent ev)
     {
-        OverlayPointerEvent? earlier = TakePendingMove();
+        OverlayPointerEvent[]? earlier = _pendingMoves.TakeAll();
         PostToUi(() =>
         {
-            if (earlier.HasValue)
-            {
-                HandlePointerEvent(earlier.Value);
-            }
-
+            DispatchMoves(earlier);
             HandleKeyEvent(ev);
         });
+    }
+
+    internal sealed class PendingMoveQueue
+    {
+        public const int MaxCount = 256;
+
+        private readonly object _lock = new();
+        private readonly Queue<OverlayPointerEvent> _moves = new();
+        private bool _drainQueued;
+        private int _generation;
+
+        public bool Enqueue(OverlayPointerEvent ev, out int generation)
+        {
+            lock (_lock)
+            {
+                if (_moves.Count >= MaxCount)
+                {
+                    _moves.Dequeue();
+                }
+
+                _moves.Enqueue(ev);
+                if (!_drainQueued)
+                {
+                    _drainQueued = true;
+                    generation = _generation;
+                    return true;
+                }
+
+                generation = 0;
+                return false;
+            }
+        }
+
+        // Takes all waiting moves and advances the generation, so a drain queued before this call cannot deliver later moves
+        // ahead of the event the caller is about to post.
+        public OverlayPointerEvent[]? TakeAll()
+        {
+            lock (_lock)
+            {
+                _drainQueued = false;
+                _generation++;
+                if (_moves.Count == 0)
+                {
+                    return null;
+                }
+
+                OverlayPointerEvent[] items = _moves.ToArray();
+                _moves.Clear();
+                return items;
+            }
+        }
+
+        public OverlayPointerEvent[]? Drain(int generation)
+        {
+            lock (_lock)
+            {
+                if (generation != _generation)
+                {
+                    return null;
+                }
+
+                _drainQueued = false;
+                if (_moves.Count == 0)
+                {
+                    return null;
+                }
+
+                OverlayPointerEvent[] items = _moves.ToArray();
+                _moves.Clear();
+                return items;
+            }
+        }
     }
 
     private void OnHostKeyRepeatInfoChanged(int rate, int delay) => PostToUi(() =>

@@ -751,6 +751,52 @@ public sealed class OverlayWindowTests
         return false;
     }
 
+    [Fact]
+    public void PendingMoveQueue_PreservesIntermediatePointsAndCoalescesDrainPosts()
+    {
+        PlatformOverlayWindowHost.PendingMoveQueue queue = new();
+        OverlayPointerEvent p1 = new(OverlayPointerEventKind.Move, 10, 10, 1, OverlayInputModifiers.LeftMouseButton);
+        OverlayPointerEvent p2 = new(OverlayPointerEventKind.Move, 20, 25, 2, OverlayInputModifiers.LeftMouseButton);
+        OverlayPointerEvent p3 = new(OverlayPointerEventKind.Move, 35, 40, 3, OverlayInputModifiers.LeftMouseButton);
+
+        Assert.True(queue.Enqueue(p1, out int gen1));
+        Assert.False(queue.Enqueue(p2, out _));
+        Assert.False(queue.Enqueue(p3, out _));
+
+        OverlayPointerEvent[]? drained = queue.Drain(gen1);
+        Assert.NotNull(drained);
+        Assert.Equal([p1, p2, p3], drained);
+        Assert.Null(queue.Drain(gen1));
+
+        // TakeAll advances the generation so an earlier queued drain cannot steal subsequent moves.
+        Assert.True(queue.Enqueue(p1, out int staleGen));
+        Assert.Equal([p1], queue.TakeAll()!);
+        Assert.True(queue.Enqueue(p2, out int freshGen));
+        Assert.Null(queue.Drain(staleGen));
+        Assert.Equal([p2], queue.Drain(freshGen)!);
+    }
+
+    [Fact]
+    public void PendingMoveQueue_DropsOldestMovesWhenCapacityExceeded()
+    {
+        PlatformOverlayWindowHost.PendingMoveQueue queue = new();
+        int total = PlatformOverlayWindowHost.PendingMoveQueue.MaxCount + 5;
+        int generation = 0;
+        for (int i = 0; i < total; i++)
+        {
+            if (queue.Enqueue(new OverlayPointerEvent(OverlayPointerEventKind.Move, i, i, (uint)i, OverlayInputModifiers.LeftMouseButton), out int gen))
+            {
+                generation = gen;
+            }
+        }
+
+        OverlayPointerEvent[]? drained = queue.Drain(generation);
+        Assert.NotNull(drained);
+        Assert.Equal(PlatformOverlayWindowHost.PendingMoveQueue.MaxCount, drained.Length);
+        Assert.Equal(5, drained[0].LogicalX);
+        Assert.Equal(total - 1, drained[^1].LogicalX);
+    }
+
     private sealed class FakePlatformOverlayWindow : IPlatformOverlayWindow
     {
         public FakePlatformOverlayWindow(
