@@ -53,9 +53,23 @@ public sealed class VideoView : NativeControlHost, IDisposable
         Focusable = false;
     }
 
-    public static FeatureSupport Support => PlatformServices.IsInitialized
-        ? PlatformServices.Current.VideoPlayback.Support
-        : FeatureSupport.NotSupported("No platform services.");
+    public static FeatureSupport Support
+    {
+        get
+        {
+            if (!PlatformServices.IsInitialized)
+            {
+                return FeatureSupport.NotSupported("No platform services.");
+            }
+
+            if (PlatformServices.Current.Info.IsWayland)
+            {
+                return FeatureSupport.NotSupported("Native video playback is not available on a Wayland window.");
+            }
+
+            return PlatformServices.Current.VideoPlayback.Support;
+        }
+    }
 
     public static bool IsSupported => Support.IsSupported;
 
@@ -95,6 +109,11 @@ public sealed class VideoView : NativeControlHost, IDisposable
         if (_disposed || !IsSupported || parent.Handle == IntPtr.Zero ||
             string.Equals(parent.HandleDescriptor, "WAYLAND", StringComparison.Ordinal))
         {
+            if (!_disposed && IsSupported)
+            {
+                _playbackReady.TrySetException(new PlatformNotSupportedException("Native video playback is not available on a Wayland window."));
+            }
+
             return base.CreateNativeControlCore(parent);
         }
 
