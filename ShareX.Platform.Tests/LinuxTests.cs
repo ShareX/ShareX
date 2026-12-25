@@ -1177,6 +1177,52 @@ public class HyprlandShortcutKeyBinderTests
 public class SwayHotkeyTests
 {
     [Fact]
+    public void SwayReloadEventRebindsRegisteredHotkeys()
+    {
+        Assert.True(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"reload\",\"current\":null,\"old\":null}"));
+        Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"focus\",\"current\":{},\"old\":null}"));
+        Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"run\",\"binding\":{\"command\":\"nop sharex-1\"}}"));
+
+        string? previousSock = Environment.GetEnvironmentVariable("SWAYSOCK");
+        Environment.SetEnvironmentVariable("SWAYSOCK", "/tmp/sharex-test-sway.sock");
+
+        try
+        {
+            SwayTestRunner runner = new();
+            using ShareX.Platform.Linux.Desktop.SwayHotkeyService service = new(runner);
+
+            Assert.Equal(HotkeyRegistrationStatus.Registered, service.Register(7, new PlatformHotkey(0x70, HotkeyModifiers.Control)));
+            runner.Calls.Clear();
+
+            service.RebindAll();
+
+            Assert.Equal(new[] { "swaymsg bindsym --no-repeat Ctrl+F1 nop sharex-7" }, runner.Calls);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SWAYSOCK", previousSock);
+        }
+    }
+
+    private sealed class SwayTestRunner : Diagnostics.ICommandRunner
+    {
+        public List<string> Calls { get; } = new();
+
+        public bool Exists(string command) => command == "swaymsg";
+
+        public System.Threading.Tasks.Task<Diagnostics.CommandResult> RunAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default)
+        {
+            Calls.Add(command + " " + string.Join(" ", arguments));
+            string output = arguments.Count >= 2 && arguments[1] == "get_config" ? "{\"config\":\"\"}" : "[{\"success\":true}]";
+            return System.Threading.Tasks.Task.FromResult(new Diagnostics.CommandResult(0, System.Text.Encoding.UTF8.GetBytes(output), ""));
+        }
+
+        public System.Threading.Tasks.Task<int> RunForkingAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void HotkeysBecomeSwayCombinations() =>
         Assert.Equal("Ctrl+Shift+Print", ShareX.Platform.Linux.Desktop.SwayHotkeyService.ToCombination(new PlatformHotkey(0x2C, HotkeyModifiers.Control | HotkeyModifiers.Shift)));
 

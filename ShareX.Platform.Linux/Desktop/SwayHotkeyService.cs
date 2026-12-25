@@ -167,7 +167,7 @@ public sealed class SwayHotkeyService : IHotkeyService
                 CreateNoWindow = true
             };
 
-            foreach (string argument in new[] { "-m", "-r", "-t", "subscribe", "[\"binding\"]" })
+            foreach (string argument in new[] { "-m", "-r", "-t", "subscribe", "[\"binding\",\"workspace\"]" })
             {
                 startInfo.ArgumentList.Add(argument);
             }
@@ -182,7 +182,11 @@ public sealed class SwayHotkeyService : IHotkeyService
             listener.ErrorDataReceived += (_, _) => { };
             listener.OutputDataReceived += (_, e) =>
             {
-                if (ParseBindingEvent(e.Data) is int id)
+                if (IsReloadEvent(e.Data))
+                {
+                    RebindAll();
+                }
+                else if (ParseBindingEvent(e.Data) is int id)
                 {
                     PlatformHotkey hotkey;
 
@@ -230,6 +234,47 @@ public sealed class SwayHotkeyService : IHotkeyService
             using JsonDocument document = JsonDocument.Parse(output);
             return document.RootElement.ValueKind == JsonValueKind.Array && document.RootElement.EnumerateArray()
                 .All(x => x.TryGetProperty("success", out JsonElement success) && success.ValueKind == JsonValueKind.True);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal void RebindAll()
+    {
+        KeyValuePair<int, (PlatformHotkey Hotkey, string Combination)>[] entries;
+
+        lock (syncRoot)
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            entries = bound.ToArray();
+        }
+
+        foreach (KeyValuePair<int, (PlatformHotkey Hotkey, string Combination)> entry in entries)
+        {
+            Run("swaymsg", ["bindsym", "--no-repeat", entry.Value.Combination, CommandPrefix + entry.Key.ToString(CultureInfo.InvariantCulture)]);
+        }
+    }
+
+    /// <summary>True for sway IPC workspace reload events ({"change":"reload","current":null,"old":null}).</summary>
+    internal static bool IsReloadEvent(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return false;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement root = document.RootElement;
+            return root.TryGetProperty("change", out JsonElement change) && change.GetString() == "reload" &&
+                root.TryGetProperty("current", out JsonElement current) && current.ValueKind == JsonValueKind.Null;
         }
         catch (JsonException)
         {
