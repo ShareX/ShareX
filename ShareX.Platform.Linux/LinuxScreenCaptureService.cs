@@ -245,9 +245,16 @@ public sealed class LinuxScreenCaptureService : IScreenCaptureService
             double scale = monitor.TryGetProperty("scale", out JsonElement scaleElement) ? scaleElement.GetDouble() : 1;
             int x = monitor.GetProperty("x").GetInt32();
             int y = monitor.GetProperty("y").GetInt32();
-            // Hyprland reports the mode in pixels and the position in layout (logical) coordinates.
-            int width = (int)Math.Round(monitor.GetProperty("width").GetInt32() / scale);
-            int height = (int)Math.Round(monitor.GetProperty("height").GetInt32() / scale);
+            // Hyprland reports the mode in pixels before rotation and the position in layout (logical) coordinates.
+            // Wayland wl_output.transform odd values (1=90, 3=270, 5=flipped-90, 7=flipped-270) swap width and height.
+            int transform = monitor.TryGetProperty("transform", out JsonElement transformElement) && transformElement.ValueKind == JsonValueKind.Number
+                ? transformElement.GetInt32()
+                : 0;
+            bool rotated = (transform & 1) != 0;
+            int rawWidth = monitor.GetProperty("width").GetInt32();
+            int rawHeight = monitor.GetProperty("height").GetInt32();
+            int width = (int)Math.Round((rotated ? rawHeight : rawWidth) / scale);
+            int height = (int)Math.Round((rotated ? rawWidth : rawHeight) / scale);
             PlatformRectangle bounds = new PlatformRectangle(x, y, width, height);
             bool focused = monitor.TryGetProperty("focused", out JsonElement focusedElement) && focusedElement.ValueKind == JsonValueKind.True;
             string description = monitor.TryGetProperty("description", out JsonElement d) ? d.GetString() ?? name : name;

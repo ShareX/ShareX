@@ -628,6 +628,23 @@ public class LinuxParsingTests
         Assert.Equal(new PlatformRectangle(1440, 0, 1920, 1080), screens[1].Bounds);
     }
 
+    [Theory]
+    [InlineData(0, 1920, 1080)]
+    [InlineData(1, 1080, 1920)]
+    [InlineData(2, 1920, 1080)]
+    [InlineData(3, 1080, 1920)]
+    [InlineData(5, 1080, 1920)]
+    [InlineData(7, 1080, 1920)]
+    public void ParseHyprlandMonitors_SwapsDimensionsForRotatedTransforms(int transform, int expectedWidth, int expectedHeight)
+    {
+        string payload = $"[{{ \"name\": \"DP-1\", \"x\": 0, \"y\": 0, \"width\": 3840, \"height\": 2160, \"scale\": 2.0, \"transform\": {transform}, \"focused\": true }}]";
+        using JsonDocument json = JsonDocument.Parse(payload);
+
+        ScreenInfo screen = Assert.Single(LinuxScreenCaptureService.ParseHyprlandMonitors(json.RootElement));
+
+        Assert.Equal(new PlatformRectangle(0, 0, expectedWidth, expectedHeight), screen.Bounds);
+    }
+
     [Fact]
     public void ParseSwayOutputs_SkipsInactive()
     {
