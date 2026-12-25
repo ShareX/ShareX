@@ -51,6 +51,11 @@ internal sealed class HyprlandDispatcher(CompositorCommands commands)
             $"hl.dsp.window.move({{ window = {Lua(Address(windowHandle))}, x = {position.X}, y = {position.Y}, relative = false }})"),
         ["movewindowpixel", string.Create(CultureInfo.InvariantCulture, $"exact {position.X} {position.Y},{Address(windowHandle)}")]);
 
+    /// <summary>Sends a key shortcut to the target window (for example the active window during scrolling capture).</summary>
+    public bool SendShortcut(string modifiers, string key, string window = "activewindow") => Dispatch(
+        $"hl.dsp.send_shortcut({{ mods = {Lua(modifiers)}, key = {Lua(key)}, window = {Lua(window)} }})",
+        ["sendshortcut", $"{modifiers}, {key}, {window}"]);
+
     /// <summary>Toggles "pinned" (shown on every workspace, above tiled windows) for a floating window.</summary>
     public bool TogglePin(long windowHandle) => Dispatch(
         $"hl.dsp.window.pin({{ window = {Lua(Address(windowHandle))} }})", ["pin", Address(windowHandle)]);

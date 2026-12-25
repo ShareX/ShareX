@@ -1652,6 +1652,26 @@ public class HyprlandWindowPlacementTests
     }
 
     [Fact]
+    public void SendShortcut_UsesLuaDispatcherAndClassicSendShortcut()
+    {
+        PlatformInfo hyprland = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Hyprland, "Hyprland", false);
+
+        ScriptedRunner luaRunner = new ScriptedRunner();
+        luaRunner.Respond("hyprctl eval return true", "ok\n");
+        luaRunner.Respond("hyprctl dispatch hl.dsp.send_shortcut({ mods = \"\", key = \"Page_Down\", window = \"activewindow\" })", "ok\n");
+        LinuxInputService luaInput = new(hyprland, luaRunner);
+
+        Assert.True(luaInput.SendKeyPress(0x22)); // VK_NEXT / Page_Down
+
+        ScriptedRunner classicRunner = new ScriptedRunner();
+        classicRunner.Respond("hyprctl eval return true", "invalid dispatcher\n");
+        classicRunner.Respond("hyprctl dispatch sendshortcut , Page_Down, activewindow", "ok\n");
+        LinuxInputService classicInput = new(hyprland, classicRunner);
+
+        Assert.True(classicInput.SendKeyPress(0x22));
+    }
+
+    [Fact]
     public void TryParseOpenWindowAddress_ParsesHexAddressFromSocketEvent()
     {
         Assert.True(ShareX.Platform.Linux.Desktop.HyprlandWindowPlacement.TryParseOpenWindowAddress(
