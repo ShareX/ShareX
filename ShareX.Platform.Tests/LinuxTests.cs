@@ -1219,25 +1219,15 @@ public class SwayHotkeyTests
         Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"focus\",\"current\":{},\"old\":null}"));
         Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"run\",\"binding\":{\"command\":\"nop sharex-1\"}}"));
 
-        string? previousSock = Environment.GetEnvironmentVariable("SWAYSOCK");
-        Environment.SetEnvironmentVariable("SWAYSOCK", "/tmp/sharex-test-sway.sock");
+        SwayTestRunner runner = new();
+        using ShareX.Platform.Linux.Desktop.SwayHotkeyService service = new(runner, "/tmp/sharex-test-sway.sock", () => null);
 
-        try
-        {
-            SwayTestRunner runner = new();
-            using ShareX.Platform.Linux.Desktop.SwayHotkeyService service = new(runner);
+        Assert.Equal(HotkeyRegistrationStatus.Registered, service.Register(7, new PlatformHotkey(0x70, HotkeyModifiers.Control)));
+        runner.Calls.Clear();
 
-            Assert.Equal(HotkeyRegistrationStatus.Registered, service.Register(7, new PlatformHotkey(0x70, HotkeyModifiers.Control)));
-            runner.Calls.Clear();
+        service.HandleEventLine("{\"change\":\"reload\",\"current\":null,\"old\":null}");
 
-            service.RebindAll();
-
-            Assert.Equal(new[] { "swaymsg bindsym --no-repeat Ctrl+F1 nop sharex-7" }, runner.Calls);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("SWAYSOCK", previousSock);
-        }
+        Assert.Equal(new[] { "swaymsg bindsym --no-repeat Ctrl+F1 nop sharex-7" }, runner.Calls);
     }
 
     private sealed class SwayTestRunner : Diagnostics.ICommandRunner
