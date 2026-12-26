@@ -45,15 +45,21 @@ public sealed class SwayHotkeyService : IHotkeyService
     private const string CommandPrefix = "nop sharex-";
 
     private readonly ICommandRunner runner;
+    private readonly Func<Process?> listenerFactory;
     private readonly object syncRoot = new object();
     private readonly Dictionary<int, (PlatformHotkey Hotkey, string Combination)> bound = new();
     private Process? listener;
     private bool disposed;
 
-    public SwayHotkeyService(ICommandRunner runner)
+    public SwayHotkeyService(ICommandRunner runner) : this(runner, Environment.GetEnvironmentVariable("SWAYSOCK"), StartListenerProcess)
+    {
+    }
+
+    internal SwayHotkeyService(ICommandRunner runner, string? swaySocket, Func<Process?>? listenerFactory = null)
     {
         this.runner = runner;
-        Support = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SWAYSOCK")) && runner.Exists("swaymsg")
+        this.listenerFactory = listenerFactory ?? StartListenerProcess;
+        Support = !string.IsNullOrEmpty(swaySocket) && runner.Exists("swaymsg")
             ? FeatureSupport.Supported
             : FeatureSupport.NotSupported("ShareX cannot reach sway's IPC socket (SWAYSOCK).");
     }
@@ -159,20 +165,7 @@ public sealed class SwayHotkeyService : IHotkeyService
                 return;
             }
 
-            ProcessStartInfo startInfo = new ProcessStartInfo("swaymsg")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-
-            foreach (string argument in new[] { "-m", "-r", "-t", "subscribe", "[\"binding\",\"workspace\"]" })
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
-
-            listener = Process.Start(startInfo);
+            listener = listenerFactory();
 
             if (listener == null)
             {
@@ -180,31 +173,58 @@ public sealed class SwayHotkeyService : IHotkeyService
             }
 
             listener.ErrorDataReceived += (_, _) => { };
-            listener.OutputDataReceived += (_, e) =>
-            {
-                if (IsReloadEvent(e.Data))
-                {
-                    RebindAll();
-                }
-                else if (ParseBindingEvent(e.Data) is int id)
-                {
-                    PlatformHotkey hotkey;
-
-                    lock (syncRoot)
-                    {
-                        if (!bound.TryGetValue(id, out (PlatformHotkey Hotkey, string Combination) entry))
-                        {
-                            return;
-                        }
-
-                        hotkey = entry.Hotkey;
-                    }
-
-                    HotkeyPressed?.Invoke(this, new HotkeyPressedEventArgs(id, hotkey));
-                }
-            };
+            listener.OutputDataReceived += (_, e) => HandleEventLine(e.Data);
             listener.BeginOutputReadLine();
             listener.BeginErrorReadLine();
+        }
+    }
+
+    private static Process? StartListenerProcess()
+    {
+        ProcessStartInfo startInfo = new ProcessStartInfo("swaymsg")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+        foreach (string argument in new[] { "-m", "-r", "-t", "subscribe", "[\"binding\",\"workspace\"]" })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            return Process.Start(startInfo);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    internal void HandleEventLine(string? line)
+    {
+        if (IsReloadEvent(line))
+        {
+            RebindAll();
+        }
+        else if (ParseBindingEvent(line) is int id)
+        {
+            PlatformHotkey hotkey;
+
+            lock (syncRoot)
+            {
+                if (!bound.TryGetValue(id, out (PlatformHotkey Hotkey, string Combination) entry))
+                {
+                    return;
+                }
+
+                hotkey = entry.Hotkey;
+            }
+
+            HotkeyPressed?.Invoke(this, new HotkeyPressedEventArgs(id, hotkey));
         }
     }
 
