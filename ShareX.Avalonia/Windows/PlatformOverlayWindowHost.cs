@@ -32,6 +32,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -207,6 +208,12 @@ public sealed class PlatformOverlayWindowHost : IDisposable
         if (!_window.Styles.Contains(_popupOverlayStyle))
         {
             _window.Styles.Add(_popupOverlayStyle);
+        }
+
+        // A popup that is already in the tree does not pick up a style added later, and would open as a separate window.
+        foreach (Popup popup in _window.GetLogicalDescendants().OfType<Popup>())
+        {
+            popup.ApplyStyling();
         }
 
         _window.LayoutUpdated += OnWindowLayoutUpdated;

@@ -27,13 +27,16 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ShareX.AvaloniaUI.Input;
 using ShareX.AvaloniaUI.Integration;
 using ShareX.AvaloniaUI.Windows;
+using ShareX.ImageEditor.Core.Annotations;
 using ShareX.ImageEditor.Integration;
+using ShareX.ImageEditor.Presentation.Controls;
 using ShareX.ImageEditor.Presentation.ViewModels;
 using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
@@ -445,6 +448,61 @@ public sealed class OverlayWindowTests
         Emit(OverlayPointerEventKind.LeftUp, 700, 800, OverlayInputModifiers.None);
         await PumpUiAsync(DispatcherPriority.Background);
         Assert.False(captureTask.IsCompleted, "Dragging with the arrow tool selected a region.");
+
+        Point CenterOf(Control control) =>
+            control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+
+        async Task ClickAsync(Control control, bool right = false)
+        {
+            Point at = CenterOf(control);
+            Emit(OverlayPointerEventKind.Move, at.X, at.Y, OverlayInputModifiers.None);
+            Emit(right ? OverlayPointerEventKind.RightDown : OverlayPointerEventKind.LeftDown, at.X, at.Y,
+                right ? OverlayInputModifiers.RightMouseButton : OverlayInputModifiers.LeftMouseButton);
+            Emit(right ? OverlayPointerEventKind.RightUp : OverlayPointerEventKind.LeftUp, at.X, at.Y, OverlayInputModifiers.None);
+            await PumpUiAsync(DispatcherPriority.Background);
+        }
+
+        AnnotationToolbar toolbar = window.GetVisualDescendants().OfType<AnnotationToolbar>().Single();
+
+        // Toggle button.
+        Button shadow = toolbar.FindControl<Button>("ShadowToggleButton")!;
+        bool shadowActive = shadow.Classes.Contains("active");
+        await ClickAsync(shadow);
+        Assert.NotEqual(shadowActive, shadow.Classes.Contains("active"));
+
+        // Dropdown that opens a popup, then a choice inside the popup.
+        ArrowStylePickerDropdown picker = toolbar.FindControl<ArrowStylePickerDropdown>("ArrowStylePicker")!;
+        Popup pickerPopup = picker.FindControl<Popup>("ArrowStylePopup")!;
+        await ClickAsync(picker.GetVisualDescendants().OfType<Button>().First());
+        Assert.True(pickerPopup.IsOpen, "The dropdown did not open.");
+        ArrowStyle previous = picker.SelectedArrowStyle;
+        Button choice = ((Visual)pickerPopup.Child!).GetVisualDescendants().OfType<Button>()
+            .First(button => button.CommandParameter is ArrowStyle style && style != previous);
+        Assert.True(pickerPopup.IsUsingOverlayLayer, "The dropdown opened as a separate window.");
+        await ClickAsync(choice);
+        Assert.Equal((ArrowStyle)choice.CommandParameter!, picker.SelectedArrowStyle);
+        Assert.False(pickerPopup.IsOpen, "The dropdown did not close after a choice.");
+
+        // Right-click popup with a slider, closed by a click outside it.
+        Popup shadowPopup = toolbar.FindControl<Popup>("ShadowOptionsPopup")!;
+        await ClickAsync(shadow, right: true);
+        Assert.True(shadowPopup.IsOpen, "The shadow options did not open.");
+        Slider slider = ((Visual)shadowPopup.Child!).GetVisualDescendants().OfType<Slider>().First();
+        Thumb thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
+        double value = slider.Value;
+        Point grip = CenterOf(thumb);
+        Emit(OverlayPointerEventKind.Move, grip.X, grip.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, grip.X, grip.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, grip.X + 40, grip.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, grip.X + 40, grip.Y, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.NotEqual(value, slider.Value);
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, 600, 700, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.False(shadowPopup.IsOpen, "A click outside did not close the shadow options.");
+        Assert.False(captureTask.IsCompleted);
 
         fakeOverlay.EmitClosedByCompositor();
         await captureTask.WaitAsync(Timeout);
