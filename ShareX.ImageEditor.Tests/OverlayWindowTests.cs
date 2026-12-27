@@ -29,6 +29,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ShareX.AvaloniaUI.Input;
 using ShareX.AvaloniaUI.Integration;
 using ShareX.AvaloniaUI.Windows;
@@ -87,6 +88,7 @@ public sealed class OverlayWindowTests
     [Theory]
     [InlineData("cursor-loader")]
     [InlineData("region-drag")]
+    [InlineData("region-toolbar-click")]
     [InlineData("region-escape")]
     [InlineData("region-keyboard-100")]
     [InlineData("region-keyboard-125")]
@@ -197,6 +199,9 @@ public sealed class OverlayWindowTests
                             break;
                         case "region-drag":
                             await VerifyRegionCaptureDragAcrossTopBarAsync();
+                            break;
+                        case "region-toolbar-click":
+                            await VerifyRegionCaptureToolbarClickAsync();
                             break;
                         case "region-keyboard-100":
                             await VerifyRegionCaptureKeyboardAsync(1.0);
@@ -367,6 +372,82 @@ public sealed class OverlayWindowTests
         }
 
         Assert.True(fakeOverlay.Disposed);
+    }
+
+    private static async Task VerifyRegionCaptureToolbarClickAsync()
+    {
+        FakePlatformOverlayWindow fakeOverlay = new(
+            new PlatformRectangle(0, 0, 3200, 1080),
+            renderScaling: 1.0,
+            transparent: false,
+            [
+                new OverlayOutputInfo("DP-1", new PlatformRectangle(0, 0, 1920, 1080), 1.0, true),
+                new OverlayOutputInfo("HDMI-A-1", new PlatformRectangle(1920, 0, 1280, 1080), 1.0, false)
+            ]);
+
+        SKBitmap screenshot = new(3200, 1080, SKColorType.Bgra8888, SKAlphaType.Premul);
+        screenshot.Erase(new SKColor(20, 90, 180, 255));
+
+        AvaloniaRegionCaptureRequest request = new()
+        {
+            Screenshot = screenshot,
+            ScreenshotIsOpaque = true,
+            ScreenBounds = new DrawingRectangle(0, 0, 3200, 1080),
+            EnableAnnotations = true,
+            RegionCaptureOptions = new RegionCaptureOptions
+            {
+                QuickCapture = true,
+                DetectWindows = false,
+                ShowInfo = false,
+                ShowMagnifier = false
+            },
+            ImageEditorOptions = new ImageEditorOptions()
+        };
+
+        RegionCaptureWindow window = new(request, allowPlatformOverlay: true, customOverlay: fakeOverlay);
+        Task<AvaloniaRegionCaptureResult?> captureTask = window.CaptureAsync();
+        await PumpUiAsync(DispatcherPriority.Background);
+
+        uint time = 10;
+        void Emit(OverlayPointerEventKind kind, double x, double y, OverlayInputModifiers modifiers) =>
+            fakeOverlay.EmitPointer(new OverlayPointerEvent(kind, x, y, time += 1000, modifiers));
+
+        // The first pointer move places the toolbar on the pointer's monitor, so find the button after it.
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+
+        Button arrow = window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Tag is ToolbarCustomizationItemViewModel { Id: "Arrow" });
+        int clicks = 0;
+        // The toolbar's own handler marks the click as handled.
+        arrow.AddHandler(Button.ClickEvent, (_, _) => clicks++, handledEventsToo: true);
+        Point center = arrow.TranslatePoint(new Point(arrow.Bounds.Width / 2, arrow.Bounds.Height / 2), window)!.Value;
+
+        // A drag that starts on a button and leaves it must neither click it nor select a region.
+        Emit(OverlayPointerEventKind.Move, center.X, center.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, center.X, center.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.Equal(0, clicks);
+        Assert.False(captureTask.IsCompleted, "Dragging off a toolbar button selected a region.");
+
+        Emit(OverlayPointerEventKind.Move, center.X, center.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, center.X, center.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, center.X, center.Y, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.Equal(1, clicks);
+
+        // With the arrow tool selected, a drag on the screen draws an arrow and leaves the capture open.
+        Emit(OverlayPointerEventKind.Move, 300, 500, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, 300, 500, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, 700, 800, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 700, 800, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.False(captureTask.IsCompleted, "Dragging with the arrow tool selected a region.");
+
+        fakeOverlay.EmitClosedByCompositor();
+        await captureTask.WaitAsync(Timeout);
     }
 
     private static async Task VerifyRegionCaptureKeyboardAsync(double scaling)

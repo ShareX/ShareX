@@ -42,6 +42,7 @@ using Avalonia.VisualTree;
 using ShareX.AvaloniaUI.Input;
 using ShareX.Platform;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace ShareX.AvaloniaUI.Windows;
 
@@ -843,7 +844,14 @@ public sealed class PlatformOverlayWindowHost : IDisposable
                             _initialPressButton);
                         try
                         {
+                            Button? pressed = (source as Visual)?.FindAncestorOfType<Button>(includeSelf: true);
+                            bool wasPressed = pressed?.IsPressed == true;
                             source.RaiseEvent(args);
+
+                            if (wasPressed)
+                            {
+                                ClickReleasedButton(pressed!, args, hit);
+                            }
                         }
                         finally
                         {
@@ -868,6 +876,28 @@ public sealed class PlatformOverlayWindowHost : IDisposable
         SyncCursor();
         RequestRender();
     }
+
+    /// <summary>
+    /// <see cref="Button"/> only clicks on release if Avalonia's hit tester finds it under the pointer. That hit tester reads
+    /// the rendered scene of a shown window, so here it finds nothing and the click has to be completed by the host.
+    /// </summary>
+    private static void ClickReleasedButton(Button button, PointerReleasedEventArgs e, IInputElement? hit)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left ||
+            button.ClickMode != ClickMode.Release ||
+            hit is not Visual visual ||
+            !(visual == button || button.IsVisualAncestorOf(visual)) ||
+            button.GetVisualsAt(e.GetPosition(button)).Any())
+        {
+            return;
+        }
+
+        OnClick(button);
+    }
+
+    // Calls the virtual method, so toggle buttons toggle and flyouts and commands run as they do for a real click.
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnClick")]
+    private static extern void OnClick(Button button);
 
     private void RaisePointerMove(
         Visual rootVisual,
