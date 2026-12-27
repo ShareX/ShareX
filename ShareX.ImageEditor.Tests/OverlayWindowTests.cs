@@ -27,12 +27,16 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ShareX.AvaloniaUI.Input;
 using ShareX.AvaloniaUI.Integration;
 using ShareX.AvaloniaUI.Windows;
+using ShareX.ImageEditor.Core.Annotations;
 using ShareX.ImageEditor.Integration;
+using ShareX.ImageEditor.Presentation.Controls;
 using ShareX.ImageEditor.Presentation.ViewModels;
 using ShareX.Platform;
 using ShareX.ScreenCaptureLib;
@@ -87,6 +91,7 @@ public sealed class OverlayWindowTests
     [Theory]
     [InlineData("cursor-loader")]
     [InlineData("region-drag")]
+    [InlineData("region-toolbar-click")]
     [InlineData("region-escape")]
     [InlineData("region-keyboard-100")]
     [InlineData("region-keyboard-125")]
@@ -197,6 +202,9 @@ public sealed class OverlayWindowTests
                             break;
                         case "region-drag":
                             await VerifyRegionCaptureDragAcrossTopBarAsync();
+                            break;
+                        case "region-toolbar-click":
+                            await VerifyRegionCaptureToolbarClickAsync();
                             break;
                         case "region-keyboard-100":
                             await VerifyRegionCaptureKeyboardAsync(1.0);
@@ -367,6 +375,137 @@ public sealed class OverlayWindowTests
         }
 
         Assert.True(fakeOverlay.Disposed);
+    }
+
+    private static async Task VerifyRegionCaptureToolbarClickAsync()
+    {
+        FakePlatformOverlayWindow fakeOverlay = new(
+            new PlatformRectangle(0, 0, 3200, 1080),
+            renderScaling: 1.0,
+            transparent: false,
+            [
+                new OverlayOutputInfo("DP-1", new PlatformRectangle(0, 0, 1920, 1080), 1.0, true),
+                new OverlayOutputInfo("HDMI-A-1", new PlatformRectangle(1920, 0, 1280, 1080), 1.0, false)
+            ]);
+
+        SKBitmap screenshot = new(3200, 1080, SKColorType.Bgra8888, SKAlphaType.Premul);
+        screenshot.Erase(new SKColor(20, 90, 180, 255));
+
+        AvaloniaRegionCaptureRequest request = new()
+        {
+            Screenshot = screenshot,
+            ScreenshotIsOpaque = true,
+            ScreenBounds = new DrawingRectangle(0, 0, 3200, 1080),
+            EnableAnnotations = true,
+            RegionCaptureOptions = new RegionCaptureOptions
+            {
+                QuickCapture = true,
+                DetectWindows = false,
+                ShowInfo = false,
+                ShowMagnifier = false
+            },
+            ImageEditorOptions = new ImageEditorOptions()
+        };
+
+        RegionCaptureWindow window = new(request, allowPlatformOverlay: true, customOverlay: fakeOverlay);
+        Task<AvaloniaRegionCaptureResult?> captureTask = window.CaptureAsync();
+        await PumpUiAsync(DispatcherPriority.Background);
+
+        uint time = 10;
+        void Emit(OverlayPointerEventKind kind, double x, double y, OverlayInputModifiers modifiers) =>
+            fakeOverlay.EmitPointer(new OverlayPointerEvent(kind, x, y, time += 1000, modifiers));
+
+        // The first pointer move places the toolbar on the pointer's monitor, so find the button after it.
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+
+        Button arrow = window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Tag is ToolbarCustomizationItemViewModel { Id: "Arrow" });
+        int clicks = 0;
+        // The toolbar's own handler marks the click as handled.
+        arrow.AddHandler(Button.ClickEvent, (_, _) => clicks++, handledEventsToo: true);
+        Point center = arrow.TranslatePoint(new Point(arrow.Bounds.Width / 2, arrow.Bounds.Height / 2), window)!.Value;
+
+        // A drag that starts on a button and leaves it must neither click it nor select a region.
+        Emit(OverlayPointerEventKind.Move, center.X, center.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, center.X, center.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.Equal(0, clicks);
+        Assert.False(captureTask.IsCompleted, "Dragging off a toolbar button selected a region.");
+
+        Emit(OverlayPointerEventKind.Move, center.X, center.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, center.X, center.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, center.X, center.Y, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.Equal(1, clicks);
+
+        // With the arrow tool selected, a drag on the screen draws an arrow and leaves the capture open.
+        Emit(OverlayPointerEventKind.Move, 300, 500, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, 300, 500, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, 700, 800, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 700, 800, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.False(captureTask.IsCompleted, "Dragging with the arrow tool selected a region.");
+
+        Point CenterOf(Control control) =>
+            control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+
+        async Task ClickAsync(Control control, bool right = false)
+        {
+            Point at = CenterOf(control);
+            Emit(OverlayPointerEventKind.Move, at.X, at.Y, OverlayInputModifiers.None);
+            Emit(right ? OverlayPointerEventKind.RightDown : OverlayPointerEventKind.LeftDown, at.X, at.Y,
+                right ? OverlayInputModifiers.RightMouseButton : OverlayInputModifiers.LeftMouseButton);
+            Emit(right ? OverlayPointerEventKind.RightUp : OverlayPointerEventKind.LeftUp, at.X, at.Y, OverlayInputModifiers.None);
+            await PumpUiAsync(DispatcherPriority.Background);
+        }
+
+        AnnotationToolbar toolbar = window.GetVisualDescendants().OfType<AnnotationToolbar>().Single();
+
+        // Toggle button.
+        Button shadow = toolbar.FindControl<Button>("ShadowToggleButton")!;
+        bool shadowActive = shadow.Classes.Contains("active");
+        await ClickAsync(shadow);
+        Assert.NotEqual(shadowActive, shadow.Classes.Contains("active"));
+
+        // Dropdown that opens a popup, then a choice inside the popup.
+        ArrowStylePickerDropdown picker = toolbar.FindControl<ArrowStylePickerDropdown>("ArrowStylePicker")!;
+        Popup pickerPopup = picker.FindControl<Popup>("ArrowStylePopup")!;
+        await ClickAsync(picker.GetVisualDescendants().OfType<Button>().First());
+        Assert.True(pickerPopup.IsOpen, "The dropdown did not open.");
+        ArrowStyle previous = picker.SelectedArrowStyle;
+        Button choice = ((Visual)pickerPopup.Child!).GetVisualDescendants().OfType<Button>()
+            .First(button => button.CommandParameter is ArrowStyle style && style != previous);
+        Assert.True(pickerPopup.IsUsingOverlayLayer, "The dropdown opened as a separate window.");
+        await ClickAsync(choice);
+        Assert.Equal((ArrowStyle)choice.CommandParameter!, picker.SelectedArrowStyle);
+        Assert.False(pickerPopup.IsOpen, "The dropdown did not close after a choice.");
+
+        // Right-click popup with a slider, closed by a click outside it.
+        Popup shadowPopup = toolbar.FindControl<Popup>("ShadowOptionsPopup")!;
+        await ClickAsync(shadow, right: true);
+        Assert.True(shadowPopup.IsOpen, "The shadow options did not open.");
+        Slider slider = ((Visual)shadowPopup.Child!).GetVisualDescendants().OfType<Slider>().First();
+        Thumb thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
+        double value = slider.Value;
+        Point grip = CenterOf(thumb);
+        Emit(OverlayPointerEventKind.Move, grip.X, grip.Y, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, grip.X, grip.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.Move, grip.X + 40, grip.Y, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, grip.X + 40, grip.Y, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.NotEqual(value, slider.Value);
+        Emit(OverlayPointerEventKind.Move, 600, 700, OverlayInputModifiers.None);
+        Emit(OverlayPointerEventKind.LeftDown, 600, 700, OverlayInputModifiers.LeftMouseButton);
+        Emit(OverlayPointerEventKind.LeftUp, 600, 700, OverlayInputModifiers.None);
+        await PumpUiAsync(DispatcherPriority.Background);
+        Assert.False(shadowPopup.IsOpen, "A click outside did not close the shadow options.");
+        Assert.False(captureTask.IsCompleted);
+
+        fakeOverlay.EmitClosedByCompositor();
+        await captureTask.WaitAsync(Timeout);
     }
 
     private static async Task VerifyRegionCaptureKeyboardAsync(double scaling)
