@@ -27,9 +27,12 @@ using ShareX.Platform.Imaging;
 using ShareX.Platform.Linux;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
+using Tmds.DBus.Protocol;
 using Xunit;
 
 namespace ShareX.Platform.Tests;
@@ -1730,6 +1733,141 @@ public class KWinWindowPlacementTests
             new PlatformRectangle(0, 0, 1, 1), new PlatformRectangle(0, 0, 1, 1));
 
         Assert.Contains("const caption=null;", script);
+    }
+
+    [LinuxPortalFact]
+    public async Task RunScript_RunsItsOwnScriptWhenKWinReusesAScriptId()
+    {
+        ProcessStartInfo start = new ProcessStartInfo("/usr/bin/dbus-daemon")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.ArgumentList.Add("--session");
+        start.ArgumentList.Add("--nofork");
+        start.ArgumentList.Add("--print-address=1");
+        using Process daemon = Process.Start(start)!;
+
+        try
+        {
+            string address = (await daemon.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))!;
+            using DBusConnection server = new DBusConnection(address);
+            await server.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            FakeKWinScripting kwin = new FakeKWinScripting();
+            server.AddMethodHandler(kwin);
+            await server.RequestNameAsync("org.kde.KWin").WaitAsync(TimeSpan.FromSeconds(5));
+            using DBusConnection client = new DBusConnection(address);
+            await client.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Two other scripts are loaded and the first is unloaded, so the next ID is the one the second still holds.
+            kwin.Load("first");
+            kwin.Load("second");
+            kwin.Start();
+            kwin.Unload("first");
+
+            await ShareX.Platform.Linux.Desktop.KWinWindowPlacement.RunScriptAsync(client, "", TimeSpan.Zero)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Contains(kwin.Ran, name => name.StartsWith("sharex-place-", StringComparison.Ordinal));
+            Assert.Equal(["second"], kwin.Loaded);
+        }
+        finally
+        {
+            if (!daemon.HasExited)
+            {
+                daemon.Kill();
+            }
+
+            await daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// KWin's script bookkeeping (scripting.cpp): a new script takes the list size as its ID, the object path stays with whoever
+    /// registered it first, and start runs every loaded script that is not running yet.
+    /// </summary>
+    private sealed class FakeKWinScripting : IPathMethodHandler
+    {
+        private readonly List<string> loaded = new();
+        private readonly Dictionary<string, string> paths = new();
+
+        public string Path => "/Scripting";
+        public bool HandlesChildPaths => true;
+        public List<string> Ran { get; } = new();
+        public IReadOnlyList<string> Loaded => loaded;
+
+        public int Load(string name)
+        {
+            int id = loaded.Count;
+            paths.TryAdd("/Scripting/Script" + id, name);
+            loaded.Add(name);
+            return id;
+        }
+
+        public void Start()
+        {
+            foreach (string name in loaded)
+            {
+                Run(name);
+            }
+        }
+
+        public void Unload(string name)
+        {
+            loaded.Remove(name);
+
+            foreach (string path in paths.Where(x => x.Value == name).Select(x => x.Key).ToList())
+            {
+                paths.Remove(path);
+            }
+        }
+
+        private void Run(string name)
+        {
+            if (!Ran.Contains(name))
+            {
+                Ran.Add(name);
+            }
+        }
+
+        public ValueTask HandleMethodAsync(MethodContext context)
+        {
+            Message request = context.Request;
+
+            switch (request.MemberAsString)
+            {
+                case "loadScript":
+                    Reader reader = request.GetBodyReader();
+                    reader.ReadString();
+                    int id = Load(reader.ReadString());
+                    using (MessageWriter reply = context.CreateReplyWriter("i"))
+                    {
+                        reply.WriteInt32(id);
+                        context.Reply(reply.CreateMessage());
+                    }
+                    return ValueTask.CompletedTask;
+                case "unloadScript":
+                    Unload(request.GetBodyReader().ReadString());
+                    break;
+                case "start":
+                    Start();
+                    break;
+                case "run" when paths.TryGetValue(request.PathAsString!, out string? name):
+                    Run(name);
+                    break;
+                default:
+                    context.ReplyUnknownMethodError();
+                    return ValueTask.CompletedTask;
+            }
+
+            using (MessageWriter reply = context.CreateReplyWriter(null))
+            {
+                context.Reply(reply.CreateMessage());
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 }
 
