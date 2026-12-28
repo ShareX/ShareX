@@ -25,6 +25,7 @@
 
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using SkiaSharp;
 
 namespace ShareX.AvaloniaUI.Imaging
@@ -62,66 +63,27 @@ namespace ShareX.AvaloniaUI.Imaging
         }
 
         /// <summary>
-        /// Convert Avalonia Bitmap to SKBitmap.
-        /// Warning: This is expensive if the input is not a WriteableBitmap.
+        /// Converts an Avalonia bitmap to a premultiplied BGRA SKBitmap.
+        /// Rendered bitmaps use the platform's channel order (RGBA on macOS), so Avalonia converts the pixels when it differs.
         /// </summary>
         public static SKBitmap ToSKBitmap(Bitmap avaloniaBitmap)
         {
-            if (avaloniaBitmap == null)
-                throw new ArgumentNullException(nameof(avaloniaBitmap));
+            ArgumentNullException.ThrowIfNull(avaloniaBitmap);
 
-            // Optimized path for WriteableBitmap
-            if (avaloniaBitmap is WriteableBitmap writeableBitmap)
+            PixelSize size = avaloniaBitmap.PixelSize;
+            SKBitmap skBitmap = new(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            try
             {
-                using (var locked = writeableBitmap.Lock())
-                {
-                    var pixelSize = writeableBitmap.PixelSize;
-                    var info = new SKImageInfo(
-                        pixelSize.Width,
-                        pixelSize.Height,
-                        SKColorType.Bgra8888, // Avalonia usually uses BGRA
-                        SKAlphaType.Premul);
-
-                    var skBitmap = new SKBitmap(info);
-                    unsafe
-                    {
-                        var srcPtr = locked.Address;
-                        var dstPtr = skBitmap.GetPixels();
-
-                        // Copy row by row to handle stride differences if any
-                        var height = info.Height;
-                        var srcStride = locked.RowBytes;
-                        var dstStride = skBitmap.RowBytes;
-                        var bytesPerRow = Math.Min(srcStride, dstStride); // Safe copy width
-
-                        if (srcStride == dstStride)
-                        {
-                            // Full block copy if strides match (most common)
-                            long totalBytes = (long)height * srcStride;
-                            Buffer.MemoryCopy((void*)srcPtr, (void*)dstPtr, totalBytes, totalBytes);
-                        }
-                        else
-                        {
-                            for (int y = 0; y < height; y++)
-                            {
-                                var srcRow = (byte*)srcPtr + (y * srcStride);
-                                var dstRow = (byte*)dstPtr + (y * dstStride);
-                                Buffer.MemoryCopy(srcRow, dstRow, bytesPerRow, bytesPerRow);
-                            }
-                        }
-                    }
-                    return skBitmap;
-                }
-            }
-            else
-            {
-                // Fast path for any Avalonia Bitmap: direct pixel copy via CopyPixels (no PNG encode/decode)
-                var pixelSize = avaloniaBitmap.PixelSize;
-                var info = new SKImageInfo(pixelSize.Width, pixelSize.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-                var skBitmap = new SKBitmap(info);
-                var pixels = skBitmap.GetPixels(out IntPtr length);
-                avaloniaBitmap.CopyPixels(new PixelRect(0, 0, pixelSize.Width, pixelSize.Height), pixels, (int)length, info.RowBytes);
+                using LockedFramebuffer target = new(skBitmap.GetPixels(), size, skBitmap.RowBytes, avaloniaBitmap.Dpi,
+                    PixelFormat.Bgra8888, AlphaFormat.Premul, null);
+                avaloniaBitmap.CopyPixels(target);
+                skBitmap.NotifyPixelsChanged();
                 return skBitmap;
+            }
+            catch
+            {
+                skBitmap.Dispose();
+                throw;
             }
         }
 
