@@ -61,6 +61,8 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
 
     private readonly OverlayWindowOptions options;
     private readonly int wakeEventFd;
+    private readonly object wakeFdLock = new();
+    private bool wakeFdClosed;
     private readonly Thread thread;
     private readonly ManualResetEventSlim initReady = new(false);
     private readonly ManualResetEventSlim showReady = new(false);
@@ -125,7 +127,7 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
     private WaylandPointerFrameAccumulator? pointerFrame;
     private bool surfacesVisible;
     private int keyboardFocusedSurfaces;
-    private bool compositorClosed;
+    private int compositorClosed;
     private volatile bool stopRequested;
 
     private WaylandLayerOverlayWindow(OverlayWindowOptions options, int wakeEventFd)
@@ -300,10 +302,54 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
         SignalWake();
     }
 
-    private void SignalWake()
+    internal bool SignalWake()
     {
-        ulong one = 1;
-        Write(wakeEventFd, &one, (nuint)sizeof(ulong));
+        lock (wakeFdLock)
+        {
+            if (wakeFdClosed)
+            {
+                return false;
+            }
+
+            ulong one = 1;
+            return Write(wakeEventFd, &one, (nuint)sizeof(ulong)) == sizeof(ulong);
+        }
+    }
+
+    internal void CloseWakeFd()
+    {
+        lock (wakeFdLock)
+        {
+            if (wakeFdClosed)
+            {
+                return;
+            }
+
+            wakeFdClosed = true;
+            Close(wakeEventFd);
+        }
+    }
+
+    internal bool TryRaiseClosedByCompositor()
+    {
+        if (stopRequested || Interlocked.Exchange(ref compositorClosed, 1) != 0)
+        {
+            return false;
+        }
+
+        ClosedByCompositor?.Invoke();
+        return true;
+    }
+
+    internal static int CreateWakeFdForTest() => EventFd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+
+    internal static WaylandLayerOverlayWindow CreateForTest(int wakeEventFd) => new(wakeEventFd);
+
+    private WaylandLayerOverlayWindow(int wakeEventFd)
+    {
+        options = new OverlayWindowOptions(PlatformRectangle.Empty, 1, 1, false, "sharex-test");
+        this.wakeEventFd = wakeEventFd;
+        thread = new Thread(() => { });
     }
 
     private void DrainWake()
@@ -328,6 +374,7 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
             initSucceeded = true;
             initReady.Set();
             RunEventLoop();
+            TryRaiseClosedByCompositor();
         }
         catch (Exception ex)
         {
@@ -343,7 +390,7 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
         finally
         {
             CleanupWayland();
-            Close(wakeEventFd);
+            CloseWakeFd();
             if (selfHandle.IsAllocated)
             {
                 selfHandle.Free();
@@ -1844,11 +1891,7 @@ internal sealed unsafe class WaylandLayerOverlayWindow : IPlatformOverlayWindow
             }
 
             case 1: // closed()
-                if (!compositorClosed && !stopRequested)
-                {
-                    compositorClosed = true;
-                    ClosedByCompositor?.Invoke();
-                }
+                TryRaiseClosedByCompositor();
                 break;
         }
     }

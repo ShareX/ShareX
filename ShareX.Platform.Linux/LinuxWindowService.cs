@@ -236,11 +236,31 @@ public sealed class LinuxWindowService : IWindowService
         return display?.GetStringProperty((nuint)windowHandle, "_NET_WM_NAME") ?? display?.GetStringProperty((nuint)windowHandle, "WM_NAME");
     }
 
-    // ShareX's own windows are X11 windows (Avalonia uses X11, through XWayland on Wayland sessions), so the SHAPE extension works
-    // in both kinds of session. Hiding from the task bar is left to Avalonia's ShowInTaskbar.
+    // Under default Avalonia.Wayland, window handles have descriptor "WAYLAND" rather than X11 XIDs, so calling XShape
+    // either fails with BadWindow or targets an unrelated X11 window. Avalonia.Wayland 12.2.1-sharex.1 currently exposes
+    // only IWSurface.SetHitTestVisible(bool), not arbitrary wl_surface.set_input_region rectangles.
+    internal static bool ShouldSkipX11WindowShape(PlatformInfo? platform, string? disableWaylandEnv)
+    {
+        if (platform is not { IsWayland: true })
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(disableWaylandEnv))
+        {
+            return true;
+        }
+
+        string trimmed = disableWaylandEnv.Trim();
+        return !string.Equals(trimmed, "1", StringComparison.Ordinal) &&
+            !string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool SkipX11WindowShape => ShouldSkipX11WindowShape(platform, Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND"));
+
     public bool SetOverlayStyle(long windowHandle, bool clickThrough)
     {
-        if (!clickThrough || X11.IsInvalidWindowHandle(windowHandle))
+        if (!clickThrough || X11.IsInvalidWindowHandle(windowHandle) || SkipX11WindowShape)
         {
             return false;
         }
@@ -256,7 +276,7 @@ public sealed class LinuxWindowService : IWindowService
 
     public bool SetWindowShape(long windowHandle, IReadOnlyList<PlatformRectangle> visibleAreas)
     {
-        if (X11.IsInvalidWindowHandle(windowHandle))
+        if (X11.IsInvalidWindowHandle(windowHandle) || SkipX11WindowShape)
         {
             return false;
         }

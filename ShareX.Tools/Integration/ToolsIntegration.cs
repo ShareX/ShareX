@@ -256,7 +256,25 @@ public static class ToolsIntegration
 
     public static void ShowClassicRulerWindow(ClassicRulerOptions options)
     {
-        Show(() => new ClassicRulerWindow(options));
+        AvaloniaBootstrapper.EnsureInitialized();
+        Dispatcher.UIThread.Post(async () =>
+        {
+            ClassicRulerWindow window = new(options);
+            try
+            {
+                await window.ShowClassicRulerAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                window.Close();
+            }
+            catch (Exception exception)
+            {
+                window.Close();
+                ShareX.AvaloniaUI.MessageBox.Show(exception.Message, Localization.Strings.ClassicRulerWindow_Title,
+                    ShareX.AvaloniaUI.MessageBoxButtons.OK, ShareX.AvaloniaUI.MessageBoxIcon.Error);
+            }
+        });
     }
 
     public static void ShowMouseHighlighterWindow(MouseHighlighterOptions options, Action? settingsChanged = null)

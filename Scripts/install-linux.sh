@@ -81,7 +81,7 @@ case "${1:-}" in
     # Only manifests for this copy; another ShareX install may own the others.
     user_manifest_folders | while read -r family folder; do
       manifest="$folder/$(manifest_name "$family")"
-      grep -qsF "\"$browser_host\"" "$manifest" && rm -f "$manifest"
+      if grep -qsF "\"$browser_host\"" "$manifest"; then rm -f "$manifest"; fi
     done
     rmdir "$prefix/lib/sharex" 2>/dev/null || true
     command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" 2>/dev/null || true

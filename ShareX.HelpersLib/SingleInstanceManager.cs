@@ -173,8 +173,11 @@ namespace ShareX.HelpersLib
             for (int i = 0; i < args.Length; i++)
             {
                 string argument = args[i];
+                bool isNamedOptionValue = i > 0 &&
+                    (string.Equals(args[i - 1], "-task", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(args[i - 1], "-workflow", StringComparison.OrdinalIgnoreCase));
 
-                if (!string.IsNullOrEmpty(argument) && !argument.StartsWith('-') && !Path.IsPathRooted(argument))
+                if (!isNamedOptionValue && !string.IsNullOrEmpty(argument) && !argument.StartsWith('-') && !Path.IsPathRooted(argument))
                 {
                     string path = Path.GetFullPath(argument, workingDirectory);
 

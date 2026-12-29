@@ -46,9 +46,10 @@ public partial class InspectWindowPickerOverlay : Window
 
     public InspectWindowPickerOverlay(Screen screen, bool selectTopLevelWindow) : this()
     {
+        double positionScaling = WindowScaling.GetPositionScaling(screen.Scaling);
         Position = screen.Bounds.Position;
-        Width = screen.Bounds.Width / screen.Scaling;
-        Height = screen.Bounds.Height / screen.Scaling;
+        Width = screen.Bounds.Width / positionScaling;
+        Height = screen.Bounds.Height / positionScaling;
         Cursor = new Cursor(StandardCursorType.Cross);
 
         TextBlock? instruction = this.FindControl<TextBlock>("InstructionText");

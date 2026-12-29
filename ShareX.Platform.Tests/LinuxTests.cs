@@ -27,9 +27,12 @@ using ShareX.Platform.Imaging;
 using ShareX.Platform.Linux;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
+using Tmds.DBus.Protocol;
 using Xunit;
 
 namespace ShareX.Platform.Tests;
@@ -560,6 +563,68 @@ public class LinuxParsingTests
     private static readonly PlatformInfo X11Session = new PlatformInfo(OperatingSystemKind.Linux, DisplayServer.X11, DesktopEnvironment.Xfce, "XFCE", false);
 
     [UnixFact]
+    public void TryOpenDetached_TreatsStillRunningProcessAsSuccessWithoutKillingIt()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "sharex-shell-open-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            string pidFile = Path.Combine(tempDir, "pid");
+            string hangScript = Path.Combine(tempDir, "hang.sh");
+            File.WriteAllText(hangScript, $"#!/bin/sh\necho $$ > \"{pidFile}\"\nexec sleep 10\n");
+            File.SetUnixFileMode(hangScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            string failScript = Path.Combine(tempDir, "fail.sh");
+            File.WriteAllText(failScript, "#!/bin/sh\nexit 1\n");
+            File.SetUnixFileMode(failScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            string okScript = Path.Combine(tempDir, "ok.sh");
+            File.WriteAllText(okScript, "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(okScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            Assert.True(LinuxShellService.TryOpenDetached(okScript, [], TimeSpan.FromMilliseconds(500)));
+            Assert.False(LinuxShellService.TryOpenDetached(failScript, [], TimeSpan.FromMilliseconds(500)));
+            Assert.False(LinuxShellService.TryOpenDetached(Path.Combine(tempDir, "missing"), [], TimeSpan.FromMilliseconds(500)));
+
+            Assert.True(LinuxShellService.TryOpenDetached(hangScript, [], TimeSpan.FromMilliseconds(200)));
+            int pid = int.Parse(File.ReadAllText(pidFile).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+            using System.Diagnostics.Process child = System.Diagnostics.Process.GetProcessById(pid);
+            Assert.False(child.HasExited);
+            child.Kill(true);
+            child.WaitForExit(2000);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [UnixFact]
+    public void WallpaperCacheDirectory_UsesUserCacheWithOwnerOnlyPermissions()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "sharex-wallpaper-cache-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string expected = Path.Combine(tempRoot, "ShareX", "wallpapers");
+            Assert.Equal(expected, LinuxDesktopWallpaperService.GetWallpaperConversionCacheDirectory(tempRoot, "/home/ignored"));
+            Assert.Equal(Path.Combine("/home/test", ".cache", "ShareX", "wallpapers"),
+                LinuxDesktopWallpaperService.GetWallpaperConversionCacheDirectory("", "/home/test"));
+
+            LinuxDesktopWallpaperService.EnsurePrivateCacheDirectory(expected);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(expected));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, true);
+            }
+        }
+    }
+
+    [UnixFact]
     public void ParseUriList_ReadsFilesAndSkipsComments()
     {
         IReadOnlyList<string> paths = LinuxClipboardService.ParseUriList("copy\n# comment\nfile:///home/user/My%20Pictures/a.png\r\nhttps://example.com/b.png\nfile:///tmp/c.txt\n");
@@ -575,6 +640,19 @@ public class LinuxParsingTests
         Assert.Equal(LinuxClipboardService.Backend.Xclip, LinuxClipboardService.SelectBackend(X11Session, new FakeRunner("wl-copy", "wl-paste", "xclip")));
         Assert.Equal(LinuxClipboardService.Backend.Xsel, LinuxClipboardService.SelectBackend(X11Session, new FakeRunner("xsel")));
         Assert.Equal(LinuxClipboardService.Backend.None, LinuxClipboardService.SelectBackend(X11Session, new FakeRunner()));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ClipboardGetText_RequestsTextMimeTypeFromWlPaste()
+    {
+        RecordingRunner runner = new("wl-copy", "wl-paste");
+        LinuxClipboardService clipboard = new(Wayland, runner);
+
+        _ = await clipboard.GetTextAsync();
+
+        (string command, IReadOnlyList<string> arguments, _) = Assert.Single(runner.Calls);
+        Assert.Equal("wl-paste", command);
+        Assert.Equal(new[] { "--no-newline", "--type", "text" }, arguments);
     }
 
     [Fact]
@@ -626,6 +704,23 @@ public class LinuxParsingTests
         Assert.True(screens[0].IsPrimary);
         Assert.Equal("BOE panel", screens[0].Name);
         Assert.Equal(new PlatformRectangle(1440, 0, 1920, 1080), screens[1].Bounds);
+    }
+
+    [Theory]
+    [InlineData(0, 1920, 1080)]
+    [InlineData(1, 1080, 1920)]
+    [InlineData(2, 1920, 1080)]
+    [InlineData(3, 1080, 1920)]
+    [InlineData(5, 1080, 1920)]
+    [InlineData(7, 1080, 1920)]
+    public void ParseHyprlandMonitors_SwapsDimensionsForRotatedTransforms(int transform, int expectedWidth, int expectedHeight)
+    {
+        string payload = $"[{{ \"name\": \"DP-1\", \"x\": 0, \"y\": 0, \"width\": 3840, \"height\": 2160, \"scale\": 2.0, \"transform\": {transform}, \"focused\": true }}]";
+        using JsonDocument json = JsonDocument.Parse(payload);
+
+        ScreenInfo screen = Assert.Single(LinuxScreenCaptureService.ParseHyprlandMonitors(json.RootElement));
+
+        Assert.Equal(new PlatformRectangle(0, 0, expectedWidth, expectedHeight), screen.Bounds);
     }
 
     [Fact]
@@ -1121,6 +1216,42 @@ public class HyprlandShortcutKeyBinderTests
 public class SwayHotkeyTests
 {
     [Fact]
+    public void SwayReloadEventRebindsRegisteredHotkeys()
+    {
+        Assert.True(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"reload\",\"current\":null,\"old\":null}"));
+        Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"focus\",\"current\":{},\"old\":null}"));
+        Assert.False(ShareX.Platform.Linux.Desktop.SwayHotkeyService.IsReloadEvent("{\"change\":\"run\",\"binding\":{\"command\":\"nop sharex-1\"}}"));
+
+        SwayTestRunner runner = new();
+        using ShareX.Platform.Linux.Desktop.SwayHotkeyService service = new(runner, "/tmp/sharex-test-sway.sock", () => null);
+
+        Assert.Equal(HotkeyRegistrationStatus.Registered, service.Register(7, new PlatformHotkey(0x70, HotkeyModifiers.Control)));
+        runner.Calls.Clear();
+
+        service.HandleEventLine("{\"change\":\"reload\",\"current\":null,\"old\":null}");
+
+        Assert.Equal(new[] { "swaymsg bindsym --no-repeat Ctrl+F1 nop sharex-7" }, runner.Calls);
+    }
+
+    private sealed class SwayTestRunner : Diagnostics.ICommandRunner
+    {
+        public List<string> Calls { get; } = new();
+
+        public bool Exists(string command) => command == "swaymsg";
+
+        public System.Threading.Tasks.Task<Diagnostics.CommandResult> RunAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default)
+        {
+            Calls.Add(command + " " + string.Join(" ", arguments));
+            string output = arguments.Count >= 2 && arguments[1] == "get_config" ? "{\"config\":\"\"}" : "[{\"success\":true}]";
+            return System.Threading.Tasks.Task.FromResult(new Diagnostics.CommandResult(0, System.Text.Encoding.UTF8.GetBytes(output), ""));
+        }
+
+        public System.Threading.Tasks.Task<int> RunForkingAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void HotkeysBecomeSwayCombinations() =>
         Assert.Equal("Ctrl+Shift+Print", ShareX.Platform.Linux.Desktop.SwayHotkeyService.ToCombination(new PlatformHotkey(0x2C, HotkeyModifiers.Control | HotkeyModifiers.Shift)));
 
@@ -1173,6 +1304,18 @@ public class PortalRecordingTests
     public void FullScreenUsesTheWholeEvenFrame() =>
         Assert.Equal(new PlatformRectangle(0, 0, 3840, 2160),
             ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(new ScreenRecordingRequest(), Monitor, new PlatformSize(3840, 2161)));
+
+    [Fact]
+    public void NonOverlappingRegionIsRejectedInsteadOfRecordingFullMonitor()
+    {
+        // Request targets a second monitor starting at x=3072 while the portal restored the primary monitor at x=0..3072.
+        ScreenRecordingRequest request = new ScreenRecordingRequest { Region = new PlatformRectangle(3200, 100, 800, 600) };
+
+        Assert.False(ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.TryGetCrop(request, Monitor, new PlatformSize(3840, 2160), out PlatformRectangle crop));
+        Assert.Equal(PlatformRectangle.Empty, crop);
+        Assert.Throws<InvalidOperationException>(() =>
+            ShareX.Platform.Linux.Desktop.PipeWireRecordingSource.GetCrop(request, Monitor, new PlatformSize(3840, 2160)));
+    }
 
     [Fact]
     public void RegionIsScaledToStreamPixels()
@@ -1380,17 +1523,47 @@ public class PortalRecordingTests
         Assert.Equal("alsa_input.pci.mic", parsed[1].Value);
 
         PlatformInfo kde = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Kde, "KDE", false);
-        LinuxScreenRecordingService service = new(kde, new RecordingRunner("ffmpeg"), () => []);
+        ProbeRunner modernFfmpeg = new("ffmpeg", "-isync <sync ref>   Indicate the input index for sync reference\n");
+        LinuxScreenRecordingService service = new(kde, modernFfmpeg, () => []);
 
         FFmpegAudioInput? synced = service.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
         Assert.NotNull(synced);
         Assert.Equal("-f pulse -isync 0 -i \"@DEFAULT_MONITOR@\"", synced!.InputArguments);
         Assert.Equal(["aresample=async=1:first_pts=0"], synced.AudioFilters);
 
+        // Second call reuses the cached probe result.
+        _ = service.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
+        Assert.Equal(1, modernFfmpeg.CallCount);
+
+        ProbeRunner olderFfmpeg = new("ffmpeg", "-accurate_seek   enable/disable accurate seeking\n");
+        LinuxScreenRecordingService olderService = new(kde, olderFfmpeg, () => []);
+
+        FFmpegAudioInput? olderSynced = olderService.CreateAudioInput("@DEFAULT_MONITOR@", syncToWallclockVideo: true);
+        Assert.NotNull(olderSynced);
+        Assert.Equal("-f pulse -i \"@DEFAULT_MONITOR@\"", olderSynced!.InputArguments);
+        Assert.Equal(["aresample=async=1:first_pts=0"], olderSynced.AudioFilters);
+
         FFmpegAudioInput? unsynced = service.CreateAudioInput("@DEFAULT_SOURCE@", syncToWallclockVideo: false);
         Assert.NotNull(unsynced);
         Assert.Equal("-f pulse -i \"@DEFAULT_SOURCE@\"", unsynced!.InputArguments);
         Assert.Empty(unsynced.AudioFilters);
+    }
+
+    private sealed class ProbeRunner(string commandName, string output) : Diagnostics.ICommandRunner
+    {
+        public int CallCount { get; private set; }
+
+        public bool Exists(string command) => command == commandName;
+
+        public System.Threading.Tasks.Task<Diagnostics.CommandResult> RunAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return System.Threading.Tasks.Task.FromResult(new Diagnostics.CommandResult(0, System.Text.Encoding.UTF8.GetBytes(output), ""));
+        }
+
+        public System.Threading.Tasks.Task<int> RunForkingAsync(string command, IReadOnlyList<string> arguments, byte[]? standardInput = null,
+            TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FlushCountingStream : MemoryStream
@@ -1561,6 +1734,141 @@ public class KWinWindowPlacementTests
 
         Assert.Contains("const caption=null;", script);
     }
+
+    [LinuxPortalFact]
+    public async Task RunScript_RunsItsOwnScriptWhenKWinReusesAScriptId()
+    {
+        ProcessStartInfo start = new ProcessStartInfo("/usr/bin/dbus-daemon")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.ArgumentList.Add("--session");
+        start.ArgumentList.Add("--nofork");
+        start.ArgumentList.Add("--print-address=1");
+        using Process daemon = Process.Start(start)!;
+
+        try
+        {
+            string address = (await daemon.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))!;
+            using DBusConnection server = new DBusConnection(address);
+            await server.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            FakeKWinScripting kwin = new FakeKWinScripting();
+            server.AddMethodHandler(kwin);
+            await server.RequestNameAsync("org.kde.KWin").WaitAsync(TimeSpan.FromSeconds(5));
+            using DBusConnection client = new DBusConnection(address);
+            await client.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Two other scripts are loaded and the first is unloaded, so the next ID is the one the second still holds.
+            kwin.Load("first");
+            kwin.Load("second");
+            kwin.Start();
+            kwin.Unload("first");
+
+            await ShareX.Platform.Linux.Desktop.KWinWindowPlacement.RunScriptAsync(client, "", TimeSpan.Zero)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Contains(kwin.Ran, name => name.StartsWith("sharex-place-", StringComparison.Ordinal));
+            Assert.Equal(["second"], kwin.Loaded);
+        }
+        finally
+        {
+            if (!daemon.HasExited)
+            {
+                daemon.Kill();
+            }
+
+            await daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// KWin's script bookkeeping (scripting.cpp): a new script takes the list size as its ID, the object path stays with whoever
+    /// registered it first, and start runs every loaded script that is not running yet.
+    /// </summary>
+    private sealed class FakeKWinScripting : IPathMethodHandler
+    {
+        private readonly List<string> loaded = new();
+        private readonly Dictionary<string, string> paths = new();
+
+        public string Path => "/Scripting";
+        public bool HandlesChildPaths => true;
+        public List<string> Ran { get; } = new();
+        public IReadOnlyList<string> Loaded => loaded;
+
+        public int Load(string name)
+        {
+            int id = loaded.Count;
+            paths.TryAdd("/Scripting/Script" + id, name);
+            loaded.Add(name);
+            return id;
+        }
+
+        public void Start()
+        {
+            foreach (string name in loaded)
+            {
+                Run(name);
+            }
+        }
+
+        public void Unload(string name)
+        {
+            loaded.Remove(name);
+
+            foreach (string path in paths.Where(x => x.Value == name).Select(x => x.Key).ToList())
+            {
+                paths.Remove(path);
+            }
+        }
+
+        private void Run(string name)
+        {
+            if (!Ran.Contains(name))
+            {
+                Ran.Add(name);
+            }
+        }
+
+        public ValueTask HandleMethodAsync(MethodContext context)
+        {
+            Message request = context.Request;
+
+            switch (request.MemberAsString)
+            {
+                case "loadScript":
+                    Reader reader = request.GetBodyReader();
+                    reader.ReadString();
+                    int id = Load(reader.ReadString());
+                    using (MessageWriter reply = context.CreateReplyWriter("i"))
+                    {
+                        reply.WriteInt32(id);
+                        context.Reply(reply.CreateMessage());
+                    }
+                    return ValueTask.CompletedTask;
+                case "unloadScript":
+                    Unload(request.GetBodyReader().ReadString());
+                    break;
+                case "start":
+                    Start();
+                    break;
+                case "run" when paths.TryGetValue(request.PathAsString!, out string? name):
+                    Run(name);
+                    break;
+                default:
+                    context.ReplyUnknownMethodError();
+                    return ValueTask.CompletedTask;
+            }
+
+            using (MessageWriter reply = context.CreateReplyWriter(null))
+            {
+                context.Reply(reply.CreateMessage());
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
 }
 
 public class HyprlandWindowPlacementTests
@@ -1581,6 +1889,26 @@ public class HyprlandWindowPlacementTests
         ShareX.Platform.Linux.Desktop.HyprlandDispatcher classicDispatcher = new(new ShareX.Platform.Linux.Desktop.CompositorCommands(classicRunner));
 
         Assert.True(classicDispatcher.MoveWindow(0x55a4, new PlatformPoint(-1920, 0)));
+    }
+
+    [Fact]
+    public void SendShortcut_UsesLuaDispatcherAndClassicSendShortcut()
+    {
+        PlatformInfo hyprland = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Hyprland, "Hyprland", false);
+
+        ScriptedRunner luaRunner = new ScriptedRunner();
+        luaRunner.Respond("hyprctl eval return true", "ok\n");
+        luaRunner.Respond("hyprctl dispatch hl.dsp.send_shortcut({ mods = \"\", key = \"Page_Down\", window = \"activewindow\" })", "ok\n");
+        LinuxInputService luaInput = new(hyprland, luaRunner);
+
+        Assert.True(luaInput.SendKeyPress(0x22)); // VK_NEXT / Page_Down
+
+        ScriptedRunner classicRunner = new ScriptedRunner();
+        classicRunner.Respond("hyprctl eval return true", "invalid dispatcher\n");
+        classicRunner.Respond("hyprctl dispatch sendshortcut , Page_Down, activewindow", "ok\n");
+        LinuxInputService classicInput = new(hyprland, classicRunner);
+
+        Assert.True(classicInput.SendKeyPress(0x22));
     }
 
     [Fact]
@@ -1734,6 +2062,33 @@ public class X11WaylandSafetyTests
         Assert.False(backend.ActivateWindow(handle));
         Assert.Null(backend.GetWindowBounds(handle));
         Assert.Null(backend.GetClientBounds(handle));
+    }
+
+    [Fact]
+    public void WindowShape_SkipsX11CallsOnDefaultWaylandSessions()
+    {
+        PlatformInfo wayland = new(OperatingSystemKind.Linux, DisplayServer.Wayland, DesktopEnvironment.Hyprland, "Hyprland", false);
+        PlatformInfo x11 = new(OperatingSystemKind.Linux, DisplayServer.X11, DesktopEnvironment.Xfce, "XFCE", false);
+
+        Assert.True(LinuxWindowService.ShouldSkipX11WindowShape(wayland, null));
+        Assert.True(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "0"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "1"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(wayland, "true"));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(x11, null));
+        Assert.False(LinuxWindowService.ShouldSkipX11WindowShape(null, null));
+
+        string? previous = Environment.GetEnvironmentVariable("SHAREX_DISABLE_WAYLAND");
+        try
+        {
+            Environment.SetEnvironmentVariable("SHAREX_DISABLE_WAYLAND", null);
+            LinuxWindowService service = new(wayland, new RecordingRunner());
+            Assert.False(service.SetOverlayStyle(0x12345, clickThrough: true));
+            Assert.False(service.SetWindowShape(0x12345, [new PlatformRectangle(0, 0, 10, 10)]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SHAREX_DISABLE_WAYLAND", previous);
+        }
     }
 
     [LinuxFact]

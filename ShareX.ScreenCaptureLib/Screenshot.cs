@@ -191,8 +191,7 @@ namespace ShareX.ScreenCaptureLib
 
         private static IntPtr GetActiveWindowHandle()
         {
-            PlatformWindow? window = PlatformServices.Current.Windows.GetActiveWindow();
-            return window != null ? (IntPtr)window.Handle : IntPtr.Zero;
+            return (IntPtr)PlatformServices.Current.Windows.GetActiveWindowHandle();
         }
 
         private ScreenCaptureRequest CreateRequest() => new ScreenCaptureRequest

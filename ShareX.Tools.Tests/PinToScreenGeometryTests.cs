@@ -133,6 +133,14 @@ public sealed class PinToScreenGeometryTests
         }
     }
 
+    [Fact]
+    public void InitialPositionUsesPositionScalingWhenProvided()
+    {
+        // macOS Retina screen reported in points (ScaleFactor = 2, positionScaling = 1): BottomRight must subtract 200x120 points, not 400x240.
+        PixelPoint actual = PinToScreenGeometry.GetInitialPosition(Screen(2), new Size(200, 120), ImageContentAlignment.BottomRight, 10, positionScaling: 1);
+        Assert.Equal(new PixelPoint(-210, 770), actual);
+    }
+
     private static ScreenInfo Screen(double scaling) => new("secondary", "secondary",
         new PlatformRectangle(-1600, 0, 1600, 900), new PlatformRectangle(-1600, 40, 1600, 860), false, scaling);
 }

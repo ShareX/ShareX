@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.Platform.Diagnostics;
+using ShareX.Platform.Linux.Desktop;
 using ShareX.Platform.Linux.Native;
 using System;
 
@@ -42,16 +43,16 @@ public sealed class LinuxInputService : IInputService
     private const uint WheelDown = 5;
 
     private readonly PlatformInfo info;
-    private readonly ICommandRunner runner;
+    private readonly HyprlandDispatcher? hyprland;
 
     public LinuxInputService(PlatformInfo info, ICommandRunner runner)
     {
         this.info = info;
-        this.runner = runner;
         bool x11 = info.IsX11 && !info.IsSandboxed;
-        bool hyprland = info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Hyprland;
+        bool isHyprland = info.IsWayland && info.DesktopEnvironment == DesktopEnvironment.Hyprland;
+        hyprland = isHyprland ? new HyprlandDispatcher(new CompositorCommands(runner)) : null;
 
-        KeyboardSupport = x11 || hyprland ? FeatureSupport.Supported : FeatureSupport.NotSupported(WaylandReason);
+        KeyboardSupport = x11 || isHyprland ? FeatureSupport.Supported : FeatureSupport.NotSupported(WaylandReason);
         MouseWheelSupport = x11 ? FeatureSupport.Supported : FeatureSupport.NotSupported(WaylandReason);
     }
 
@@ -80,8 +81,7 @@ public sealed class LinuxInputService : IInputService
             });
         }
 
-        // "MODS, KEY, WINDOW": no modifiers, to the focused window.
-        return Run("hyprctl", ["dispatch", "sendshortcut", $", {name}, activewindow"]);
+        return hyprland != null && hyprland.SendShortcut("", name, "activewindow");
     }
 
     public bool SendMouseWheel(int detents)
@@ -134,18 +134,6 @@ public sealed class LinuxInputService : IInputService
         catch (DllNotFoundException)
         {
             // libXtst is not installed.
-            return false;
-        }
-    }
-
-    private bool Run(string command, string[] arguments)
-    {
-        try
-        {
-            return runner.RunAsync(command, arguments, timeout: TimeSpan.FromSeconds(2)).GetAwaiter().GetResult().Success;
-        }
-        catch (Exception e) when (e is TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
             return false;
         }
     }

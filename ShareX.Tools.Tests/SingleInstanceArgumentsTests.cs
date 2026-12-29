@@ -58,4 +58,16 @@ public sealed class SingleInstanceArgumentsTests : IDisposable
 
         Assert.Equal(arguments, SingleInstanceManager.ResolveRelativePaths(arguments, directory));
     }
+
+    [Theory]
+    [InlineData("-task")]
+    [InlineData("-TASK")]
+    [InlineData("-workflow")]
+    [InlineData("-Workflow")]
+    public void TaskAndWorkflowNamesAreNotResolvedToMatchingFolders(string option)
+    {
+        string[] resolved = SingleInstanceManager.ResolveRelativePaths([option, "folder", "photo 1.png"], directory);
+
+        Assert.Equal([option, "folder", Path.Combine(directory, "photo 1.png")], resolved);
+    }
 }

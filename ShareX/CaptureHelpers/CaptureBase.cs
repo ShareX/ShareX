@@ -106,7 +106,7 @@ namespace ShareX
 
             if (autoHideForm && AllowAutoHideForm)
             {
-                MainWindowIntegration.Hide();
+                MainWindowIntegration.Hide(temporary: true);
                 showMainForm = true;
                 wait = true;
             }

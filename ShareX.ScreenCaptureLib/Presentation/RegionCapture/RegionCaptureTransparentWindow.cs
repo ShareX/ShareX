@@ -57,6 +57,8 @@ public sealed class RegionCaptureTransparentWindow : Window
     private readonly SelectionSurface _surface;
     private PlatformOverlayWindowHost? _overlayHost;
     private bool _usesNativeWaylandLayerShell;
+    private bool _isWaylandBackend;
+    private bool UsesFullScreenWayland => _isWaylandBackend && WindowState == Avalonia.Controls.WindowState.FullScreen;
     private DrawingPoint _startPoint;
     private bool _isSelecting;
     private bool _suppressRightRelease;
@@ -105,6 +107,8 @@ public sealed class RegionCaptureTransparentWindow : Window
             }
         }
 
+        _isWaylandBackend = OperatingSystem.IsLinux() && WaylandProperties.IsWaylandBackend(this);
+
         if (overlay != null)
         {
             TransparencyBackgroundFallback = Brushes.Transparent;
@@ -130,14 +134,14 @@ public sealed class RegionCaptureTransparentWindow : Window
         _surface = new SelectionSurface { IsHitTestVisible = false };
         Content = _surface;
 
-        if (_overlayHost == null && !_usesNativeWaylandLayerShell && lockCursorToWindow)
+        if (_overlayHost == null && !_usesNativeWaylandLayerShell && !_isWaylandBackend && lockCursorToWindow)
         {
             Helpers.LockCursorToWindow(this);
         }
 
         if (_overlayHost == null)
         {
-            if (!_usesNativeWaylandLayerShell)
+            if (!_usesNativeWaylandLayerShell && !_isWaylandBackend)
             {
                 ApplyToolWindowStyle();
             }
@@ -180,6 +184,15 @@ public sealed class RegionCaptureTransparentWindow : Window
         {
             Width = double.NaN;
             Height = double.NaN;
+            Show();
+            return _completionSource.Task;
+        }
+
+        if (_isWaylandBackend)
+        {
+            // On Wayland compositors without layer-shell (for example GNOME Mutter), an ordinary xdg_toplevel
+            // is constrained to the work area below the top panel. Requesting FullScreen lets it cover the display.
+            WindowState = Avalonia.Controls.WindowState.FullScreen;
             Show();
             return _completionSource.Task;
         }
@@ -307,7 +320,7 @@ public sealed class RegionCaptureTransparentWindow : Window
 
     private void OnOpened(object? sender, EventArgs e)
     {
-        if (_overlayHost == null && !_usesNativeWaylandLayerShell)
+        if (_overlayHost == null && !_usesNativeWaylandLayerShell && !UsesFullScreenWayland)
         {
             FrameWindowShape.SetOverlayStyle(this, clickThrough: false);
             ApplyPixelSize();
@@ -383,7 +396,7 @@ public sealed class RegionCaptureTransparentWindow : Window
 
     private (double ScaleX, double ScaleY) GetCoordinateScale()
     {
-        if (_usesNativeWaylandLayerShell && ClientSize.Width > 0 && ClientSize.Height > 0)
+        if ((_usesNativeWaylandLayerShell || UsesFullScreenWayland) && ClientSize.Width > 0 && ClientSize.Height > 0)
         {
             return (_screenBounds.Width / ClientSize.Width, _screenBounds.Height / ClientSize.Height);
         }
@@ -416,7 +429,7 @@ public sealed class RegionCaptureTransparentWindow : Window
 
     private void ApplyPixelSize()
     {
-        if (_usesNativeWaylandLayerShell)
+        if (_usesNativeWaylandLayerShell || UsesFullScreenWayland)
         {
             return;
         }

@@ -348,7 +348,7 @@ namespace ShareX.HelpersLib
             }
 
             IReadOnlyList<PlatformWindow> windows = PlatformServices.Current.Windows.GetWindows();
-            PlatformWindow window = windows.FirstOrDefault(x => x.Title == title) ??
+            PlatformWindow window = windows.FirstOrDefault(x => string.Equals(x.Title, title, StringComparison.OrdinalIgnoreCase)) ??
                 windows.FirstOrDefault(x => x.Title.Contains(title, StringComparison.InvariantCultureIgnoreCase));
             return window != null ? new IntPtr(window.Handle) : IntPtr.Zero;
         }
@@ -383,14 +383,38 @@ namespace ShareX.HelpersLib
         /// </summary>
         public static bool IsActiveWindowFullscreen()
         {
-            PlatformWindow window = PlatformServices.IsInitialized ? PlatformServices.Current.Windows.GetActiveWindow() : null;
-
-            if (window == null)
+            if (!PlatformServices.IsInitialized)
             {
                 return false;
             }
 
-            Rectangle windowRectangle = new Rectangle(window.Bounds.X, window.Bounds.Y, window.Bounds.Width, window.Bounds.Height);
+            Rectangle windowRectangle;
+
+            if (PlatformServices.Current.Info.IsWindows)
+            {
+                WindowDetails details = GetActiveWindowDetails();
+
+                if (details == null ||
+                    string.Equals(details.ClassName, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(details.ClassName, "WorkerW", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                windowRectangle = new Rectangle(details.Bounds.X, details.Bounds.Y, details.Bounds.Width, details.Bounds.Height);
+            }
+            else
+            {
+                PlatformWindow window = PlatformServices.Current.Windows.GetActiveWindow();
+
+                if (window == null)
+                {
+                    return false;
+                }
+
+                windowRectangle = new Rectangle(window.Bounds.X, window.Bounds.Y, window.Bounds.Width, window.Bounds.Height);
+            }
+
             Rectangle monitorRectangle = DesktopScreen.FromRectangle(windowRectangle).Bounds;
             return windowRectangle.Contains(monitorRectangle);
         }

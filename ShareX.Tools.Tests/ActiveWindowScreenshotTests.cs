@@ -33,11 +33,52 @@ public sealed class ActiveWindowScreenshotTests
         finally { PlatformServices.Shutdown(); }
     }
 
-    private sealed class DirectCapture : IScreenCaptureService
+    [Fact]
+    public async Task FallbackCaptureUsesUnfilteredActiveWindowHandleForUntitledWindows()
+    {
+        var capture = new DirectCapture(ScreenCaptureFeatures.None);
+        var windows = new UntitledActiveWindowService(1234);
+        PlatformServices.Initialize(new CaptureOnlyPlatform(capture, windows));
+        try
+        {
+            var screenshot = new Screenshot();
+            using var image = await screenshot.CaptureActiveWindowAsync();
+            Assert.NotNull(image);
+            Assert.NotNull(capture.Request);
+            Assert.Equal(ScreenCaptureMode.Window, capture.Request.Mode);
+            Assert.Equal(1234, capture.Request.WindowHandle);
+        }
+        finally { PlatformServices.Shutdown(); }
+    }
+
+    private sealed class UntitledActiveWindowService(long activeHandle) : IWindowService
+    {
+        public FeatureSupport Support => FeatureSupport.Supported;
+        public FeatureSupport OverlaySupport => FeatureSupport.NotSupported("stub");
+        public IReadOnlyList<PlatformWindow> GetWindows() => [];
+        public PlatformWindow? GetActiveWindow() => null;
+        public long GetActiveWindowHandle() => activeHandle;
+        public PlatformRectangle? GetWindowBounds(long windowHandle) => null;
+        public PlatformRectangle? GetClientBounds(long windowHandle) => null;
+        public PlatformPoint? GetCursorPosition() => null;
+        public double GetOwnWindowPixelScale(PlatformPoint point) => 1;
+        public void ReleaseMouseCapture() { }
+        public bool ConfineCursor(long windowHandle) => false;
+        public void ReleaseCursorConfinement() { }
+        public IReadOnlyList<SnapTarget> GetSnapTargets(bool includeControls, long ignoredHandle, CancellationToken cancellationToken = default) => [];
+        public bool SetCursorPosition(PlatformPoint position) => false;
+        public bool ActivateWindow(long windowHandle) => false;
+        public bool RestoreWindow(long windowHandle) => false;
+        public bool SetOverlayStyle(long windowHandle, bool clickThrough) => false;
+        public bool SetWindowShape(long windowHandle, IReadOnlyList<PlatformRectangle> visibleAreas) => false;
+        public IScreenOverlay CreateOverlay(PlatformRectangle screenBounds) => throw new NotImplementedException();
+    }
+
+    private sealed class DirectCapture(ScreenCaptureFeatures features = ScreenCaptureFeatures.ActiveWindow) : IScreenCaptureService
     {
         public ScreenCaptureRequest? Request { get; private set; }
         public FeatureSupport Support => FeatureSupport.Supported;
-        public ScreenCaptureFeatures Features => ScreenCaptureFeatures.ActiveWindow;
+        public ScreenCaptureFeatures Features => features;
         public PermissionState GetPermissionState() => PermissionState.NotRequired;
         public bool RequestPermission() => true;
         public IReadOnlyList<ScreenInfo> GetScreens() => [];
@@ -50,7 +91,7 @@ public sealed class ActiveWindowScreenshotTests
             return Task.FromResult(new ScreenCaptureResult(pixels, new PlatformRectangle(0, 0, 2, 1), "test active window"));
         }
     }
-    private sealed class CaptureOnlyPlatform(IScreenCaptureService capture) : IPlatformServices
+    private sealed class CaptureOnlyPlatform(IScreenCaptureService capture, IWindowService? windows = null) : IPlatformServices
     {
         public IShellService Shell => throw new NotImplementedException();
         public IWindowManagementService WindowManagement => throw new NotImplementedException();
@@ -61,7 +102,7 @@ public sealed class ActiveWindowScreenshotTests
         public IScreenCaptureService ScreenCapture => capture;
         public IScreenRecordingService ScreenRecording => throw new NotImplementedException();
         public IHotkeyService Hotkeys => throw new NotImplementedException();
-        public IWindowService Windows => throw new NotImplementedException();
+        public IWindowService Windows => windows ?? throw new NotImplementedException();
         public IInputService Input => throw new NotImplementedException();
         public INotificationService Notifications => throw new NotImplementedException();
         public IShellIntegrationService ShellIntegration => throw new NotImplementedException();

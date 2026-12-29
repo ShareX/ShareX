@@ -92,7 +92,8 @@ internal static class KWinWindowPlacement
         {
             try
             {
-                await RunScriptAsync(script).ConfigureAwait(false);
+                DBusConnection bus = await DBusSession.GetConnectionAsync().ConfigureAwait(false);
+                await RunScriptAsync(bus, script, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
             }
             catch (Exception e)
             {
@@ -101,7 +102,7 @@ internal static class KWinWindowPlacement
         });
     }
 
-    private static async Task RunScriptAsync(string script)
+    internal static async Task RunScriptAsync(DBusConnection bus, string script, TimeSpan settle)
     {
         string pluginName = "sharex-place-" + Guid.NewGuid().ToString("N");
         string path = Path.Combine(Path.GetTempPath(), pluginName + ".js");
@@ -109,7 +110,6 @@ internal static class KWinWindowPlacement
 
         try
         {
-            DBusConnection bus = await DBusSession.GetConnectionAsync().ConfigureAwait(false);
             MessageBuffer load = DBusSession.CreateMethodCall(bus, KWinBusName, "/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss",
                 (ref MessageWriter writer) =>
                 {
@@ -126,12 +126,13 @@ internal static class KWinWindowPlacement
 
             try
             {
-                MessageBuffer run = DBusSession.CreateMethodCall(bus, KWinBusName, "/Scripting/Script" + id.ToString(CultureInfo.InvariantCulture),
-                    "org.kde.kwin.Script", "run", null, null);
-                await bus.CallMethodAsync(run).ConfigureAwait(false);
+                // Not "run" on /Scripting/Script<id>: the ID is the number of loaded scripts, so after an unload it can belong to a script
+                // that still holds that object path, and ours would never run. "start" runs every loaded script that is not running yet.
+                MessageBuffer start = DBusSession.CreateMethodCall(bus, KWinBusName, "/Scripting", "org.kde.kwin.Scripting", "start", null, null);
+                await bus.CallMethodAsync(start).ConfigureAwait(false);
 
                 // KWin adds " <2>" to repeated captions, hence startsWith. XWayland windows can reach KWin a moment after Avalonia reports them open; the script also places them as they arrive.
-                await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                await Task.Delay(settle).ConfigureAwait(false);
             }
             finally
             {

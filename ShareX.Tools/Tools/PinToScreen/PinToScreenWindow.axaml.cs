@@ -121,7 +121,8 @@ public partial class PinToScreenWindow : Window
             return;
         }
 
-        Position = PinToScreenGeometry.GetInitialPosition(target, new Avalonia.Size(Width, Height), Options.Placement, Options.PlacementOffset);
+        Position = PinToScreenGeometry.GetInitialPosition(target, new Avalonia.Size(Width, Height), Options.Placement, Options.PlacementOffset,
+            WindowScaling.GetPositionScaling(scaling));
     }
 
     private void OnScalingChanged(object? sender, EventArgs e)
