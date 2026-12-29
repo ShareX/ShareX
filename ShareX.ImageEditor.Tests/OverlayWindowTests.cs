@@ -91,6 +91,7 @@ public sealed class OverlayWindowTests
     [Theory]
     [InlineData("cursor-loader")]
     [InlineData("region-drag")]
+    [InlineData("region-edges-175")]
     [InlineData("region-toolbar-click")]
     [InlineData("region-escape")]
     [InlineData("region-keyboard-100")]
@@ -202,6 +203,9 @@ public sealed class OverlayWindowTests
                             break;
                         case "region-drag":
                             await VerifyRegionCaptureDragAcrossTopBarAsync();
+                            break;
+                        case "region-edges-175":
+                            await VerifyRegionCaptureEdgesAsync();
                             break;
                         case "region-toolbar-click":
                             await VerifyRegionCaptureToolbarClickAsync();
@@ -375,6 +379,60 @@ public sealed class OverlayWindowTests
         }
 
         Assert.True(fakeOverlay.Disposed);
+    }
+
+    private static async Task VerifyRegionCaptureEdgesAsync()
+    {
+        const int width = 2560, height = 1440;
+        const double scaling = 1.75;
+        PlatformRectangle bounds = new(0, 0, width, height);
+        FakePlatformOverlayWindow overlay = new(bounds, scaling, false,
+            [new OverlayOutputInfo("fixture", bounds, scaling, true)]);
+        SKBitmap screenshot = new(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        screenshot.Erase(SKColors.Gray);
+        screenshot.Erase(SKColors.Red, new SKRectI(0, 0, width, 1));
+        screenshot.Erase(SKColors.Blue, new SKRectI(0, height - 1, width, height));
+
+        RegionCaptureWindow window = new(new AvaloniaRegionCaptureRequest
+        {
+            Screenshot = screenshot,
+            ScreenshotIsOpaque = true,
+            ScreenBounds = new DrawingRectangle(0, 0, width, height),
+            EnableAnnotations = false,
+            RegionCaptureOptions = new RegionCaptureOptions
+            {
+                DetectWindows = false, ShowInfo = false, ShowMagnifier = false, BackgroundDimStrength = 0
+            },
+            ImageEditorOptions = new ImageEditorOptions()
+        }, allowPlatformOverlay: true, customOverlay: overlay);
+
+        // The fake overlay sets the render target DPI. Simulate the corresponding window DPI change
+        // so Avalonia also lays out at 175%, independent of the desktop running the test.
+        PropertyInfo scalingChanged = typeof(Avalonia.Platform.ITopLevelImpl).GetProperty("ScalingChanged")!;
+        Action<double> changeScale = Assert.IsType<Action<double>>(scalingChanged.GetValue(window.PlatformImpl));
+        changeScale(scaling);
+        Assert.Equal(scaling, window.RenderScaling);
+        Task<AvaloniaRegionCaptureResult?> capture = window.CaptureAsync();
+        await PumpUiAsync(DispatcherPriority.Loaded);
+
+        // Check the frozen preview independently of the crop, which reads the original screenshot.
+        byte[] frame = Assert.IsType<byte[]>(overlay.LastFrame);
+        Assert.Equal(255, frame[64 * 4 + 2]); // Red at the top, BGRA.
+        Assert.Equal(255, frame[((height - 1) * width + 64) * 4]); // Blue at the bottom.
+
+        overlay.EmitPointer(new OverlayPointerEvent(OverlayPointerEventKind.LeftDown, 0, 0, 10, OverlayInputModifiers.LeftMouseButton));
+        overlay.EmitPointer(new OverlayPointerEvent(OverlayPointerEventKind.Move, width - 1, height - 1, 11, OverlayInputModifiers.LeftMouseButton));
+        await PumpUiAsync(DispatcherPriority.Render);
+        overlay.EmitPointer(new OverlayPointerEvent(OverlayPointerEventKind.LeftUp, width - 1, height - 1, 12, OverlayInputModifiers.None));
+
+        AvaloniaRegionCaptureResult result = Assert.IsType<AvaloniaRegionCaptureResult>(await capture.WaitAsync(Timeout));
+        using (result.Image)
+        {
+            Assert.Equal(new DrawingRectangle(0, 0, width, height), result.ScreenRectangle);
+            Assert.Equal((width, height), (result.Image.Width, result.Image.Height));
+            Assert.Equal(SKColors.Red, result.Image.GetPixel(0, 0));
+            Assert.Equal(SKColors.Blue, result.Image.GetPixel(width - 1, height - 1));
+        }
     }
 
     private static async Task VerifyRegionCaptureToolbarClickAsync()
