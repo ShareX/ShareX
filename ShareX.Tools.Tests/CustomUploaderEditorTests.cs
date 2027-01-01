@@ -45,7 +45,7 @@ public sealed class CustomUploaderEditorTests
     [InlineData(nameof(CustomUploaderEditorItem.Name), 2)]
     [InlineData(nameof(CustomUploaderEditorItem.RequestURL), 0)]
     [InlineData(nameof(CustomUploaderEditorItem.RequestURL), 2)]
-    public Task TypingKeepsFocusAndChangesOnlyTheSelectedUploader(string property, int index) => RunAsync(fixture =>
+    public void TypingKeepsFocusAndChangesOnlyTheSelectedUploader(string property, int index) => Run(fixture =>
     {
         CustomUploaderEditorItem edited = fixture.ViewModel.Uploaders[index];
         fixture.ViewModel.SelectedUploader = edited;
@@ -67,7 +67,7 @@ public sealed class CustomUploaderEditorTests
     });
 
     [Fact]
-    public Task TypingKeepsTheSelectedUploaderListedWhenItStopsMatchingTheSearch() => RunAsync(fixture =>
+    public void TypingKeepsTheSelectedUploaderListedWhenItStopsMatchingTheSearch() => Run(fixture =>
     {
         CustomUploaderEditorItem edited = fixture.ViewModel.Uploaders[2];
         fixture.ViewModel.SearchText = "https://c.test/";
@@ -85,7 +85,7 @@ public sealed class CustomUploaderEditorTests
     });
 
     [Fact]
-    public Task SearchingFiltersInOrderAndKeepsAMatchingSelection() => RunAsync(fixture =>
+    public void SearchingFiltersInOrderAndKeepsAMatchingSelection() => Run(fixture =>
     {
         CustomUploaderSettingsViewModel viewModel = fixture.ViewModel;
         CustomUploaderEditorItem[] all = viewModel.Uploaders.ToArray();
@@ -108,15 +108,16 @@ public sealed class CustomUploaderEditorTests
         Assert.Null(viewModel.SelectedUploader);
     });
 
-    private static async Task RunAsync(Action<Fixture> test)
+    private static void Run(Action<Fixture> test)
     {
         using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(TestApplication));
-        await session.Dispatch(() =>
+        // Wait here instead of awaiting: a continuation can resume on the session's own thread, where disposing it never returns.
+        session.Dispatch(() =>
         {
             Fixture fixture = new();
             try { test(fixture); }
             finally { fixture.Window.Close(); }
-        }, CancellationToken.None);
+        }, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     private sealed class Fixture
