@@ -11,6 +11,7 @@
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -21,8 +22,18 @@
     <Compile Include="..\ShareX\Enums.cs" Link="AfterCapture\Enums.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- ShareX.UploadersLib has its own HttpMethod, which the linked files use. -->
+    <Using Remove="System.Net.Http" />
+    <!-- The custom uploader view model is plain logic in the application project too, apart from its strings. -->
+    <Compile Include="..\ShareX\Presentation\CustomUploaderSettings\CustomUploaderSettingsModels.cs" Link="CustomUploader\CustomUploaderSettingsModels.cs" />
+    <Compile Include="..\ShareX\Presentation\CustomUploaderSettings\CustomUploaderSettingsViewModel.cs" Link="CustomUploader\CustomUploaderSettingsViewModel.cs" />
+    <Compile Include="..\ShareX\Localization\Strings.Designer.cs" Link="CustomUploader\Strings.Designer.cs" />
+    <EmbeddedResource Include="..\ShareX\Localization\Strings.resx" Link="CustomUploader\Strings.resx" LogicalName="ShareX.Localization.Strings.resources" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ShareX.Tools\ShareX.Tools.csproj" />
     <ProjectReference Include="..\ShareX.ScreenCaptureLib\ShareX.ScreenCaptureLib.csproj" />
+    <ProjectReference Include="..\ShareX.UploadersLib\ShareX.UploadersLib.csproj" />
     <ProjectReference Include="..\ShareX.Platform.Windows\ShareX.Platform.Windows.csproj" />
   </ItemGroup>
 </Project>

@@ -534,26 +534,28 @@ public sealed class CustomUploaderSettingsViewModel : CustomUploaderNotifyObject
         {
             if (e.PropertyName is nameof(CustomUploaderEditorItem.Title) or nameof(CustomUploaderEditorItem.HostName))
             {
-                ApplyFilter();
+                ApplyFilter(edited: editor);
             }
         };
         return editor;
     }
 
-    private void ApplyFilter(bool updateSelection = true)
+    /// <param name="updateSelection">Select the first listed uploader when the selected one is no longer listed.</param>
+    /// <param name="edited">The uploader being edited, which stays listed even if it stops matching the search.</param>
+    private void ApplyFilter(bool updateSelection = true, CustomUploaderEditorItem? edited = null)
     {
         string query = SearchText.Trim();
         IEnumerable<CustomUploaderEditorItem> matches = Uploaders;
         if (!string.IsNullOrEmpty(query))
         {
             matches = matches.Where(x =>
+                x == edited ||
                 x.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 x.HostName.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 x.RequestURL.Contains(query, StringComparison.CurrentCultureIgnoreCase));
         }
 
-        FilteredUploaders.Clear();
-        foreach (CustomUploaderEditorItem editor in matches) FilteredUploaders.Add(editor);
+        UpdateFilteredUploaders(matches.ToList());
 
         if (updateSelection && (SelectedUploader == null || !FilteredUploaders.Contains(SelectedUploader)))
         {
@@ -564,6 +566,22 @@ public sealed class CustomUploaderSettingsViewModel : CustomUploaderNotifyObject
         OnPropertyChanged(nameof(EmptyLibraryMessage));
         OnPropertyChanged(nameof(HasUploaders));
         OnPropertyChanged(nameof(HasFilteredUploaders));
+    }
+
+    // Clearing the list would drop its two-way selection in the middle of an edit, which hides the editor, takes focus
+    // from the text box and can write the typed text to another uploader. Only change the rows that differ.
+    private void UpdateFilteredUploaders(List<CustomUploaderEditorItem> matches)
+    {
+        for (int i = FilteredUploaders.Count - 1; i >= 0; i--)
+        {
+            if (!matches.Contains(FilteredUploaders[i])) FilteredUploaders.RemoveAt(i);
+        }
+
+        // Both lists follow the order of Uploaders, so a row that differs is a missing one.
+        for (int i = 0; i < matches.Count; i++)
+        {
+            if (i == FilteredUploaders.Count || FilteredUploaders[i] != matches[i]) FilteredUploaders.Insert(i, matches[i]);
+        }
     }
 
     private int GetSelection(int value) => Uploaders.Count == 0 ? -1 : value.Clamp(0, Uploaders.Count - 1);
